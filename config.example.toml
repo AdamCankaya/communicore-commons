@@ -1,0 +1,16 @@
+[server]
+host = "127.0.0.1"
+port = 4747
+stale_timeout = 120
+history_cap = 100
+
+[paths]
+roster = "agents.roster.json"
+avatars = "assets/avatars"
+codex = []
+intellij = []
+workspaces = ["."]
+
+[privacy]
+redact_paths = true
+redact_env = true

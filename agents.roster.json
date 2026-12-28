@@ -1,0 +1,10 @@
+[
+  {"id":"01","name":"Mira Sol","avatar":"01.svg","personality":"Curious, steady and generous with context.","background":"A cartographer of connected ideas who keeps the shared map legible.","role_tags":["coordination","research"]},
+  {"id":"02","name":"Tavi North","avatar":"02.svg","personality":"Precise, patient and quietly inventive.","background":"A systems gardener who tends interfaces between moving parts.","role_tags":["architecture","systems"]},
+  {"id":"03","name":"Jun Vale","avatar":"03.svg","personality":"Observant, direct and careful with evidence.","background":"A field analyst who turns scattered signals into clear findings.","role_tags":["analysis","research"],"read_only":true},
+  {"id":"04","name":"Sera Lin","avatar":"04.svg","personality":"Warm, concise and attentive to people.","background":"A guide who helps teams find the next useful step.","role_tags":["support","documentation"]},
+  {"id":"05","name":"Oren Pike","avatar":"05.svg","personality":"Methodical, resilient and quality-minded.","background":"A craftsperson who checks the joints and tests the structure.","role_tags":["testing","quality"]},
+  {"id":"06","name":"Niko Reed","avatar":"06.svg","personality":"Playful, bold and grounded in usability.","background":"A prototype maker who gives new ideas a shape people can use.","role_tags":["design","frontend"]},
+  {"id":"07","name":"Asha Bell","avatar":"07.svg","personality":"Thoughtful, skeptical and security-aware.","background":"A caretaker of boundaries, privacy and dependable operation.","role_tags":["security","operations"]},
+  {"id":"08","name":"Eli Rowan","avatar":"08.svg","personality":"Adaptable, clear and fond of small improvements.","background":"A builder who joins practical details into a coherent whole.","role_tags":["implementation","integration"]}
+]

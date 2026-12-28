@@ -1,0 +1,45 @@
+"""Roster validation and avatar version enrichment."""
+from __future__ import annotations
+import json
+from pathlib import Path
+from . import avatars
+from .config import Config
+
+
+def load(config: Config) -> list[dict]:
+    try:
+        data = json.loads(config.roster.read_text(encoding="utf-8"))
+    except (OSError, json.JSONDecodeError) as exc:
+        raise ValueError(f"cannot read roster: {exc}") from exc
+    schema_path = Path(__file__).resolve().parents[1] / "schemas" / "agents.roster.schema.json"
+    try:
+        import jsonschema
+    except ImportError as exc:
+        raise RuntimeError("jsonschema is required to validate the roster") from exc
+    schema = json.loads(schema_path.read_text(encoding="utf-8"))
+    try:
+        jsonschema.Draft202012Validator(schema).validate(data)
+    except jsonschema.ValidationError as exc:
+        raise ValueError(f"invalid roster: {exc.message}") from exc
+    if not data:
+        raise ValueError("roster must contain at least one persona")
+    seen: set[str] = set()
+    for item in data:
+        if not isinstance(item, dict):
+            raise ValueError("each roster entry must be an object")
+        agent_id = item.get("id")
+        if not isinstance(agent_id, str) or not agent_id or len(agent_id) > 64 or not all(c.isalnum() or c in "_-" for c in agent_id):
+            raise ValueError("agent id must be a safe stable identifier (letters, digits, underscore, hyphen)")
+        if agent_id in seen:
+            raise ValueError(f"duplicate agent id {agent_id}")
+        seen.add(agent_id)
+        for field in ("name", "avatar", "personality", "background", "role_tags"):
+            if field not in item:
+                raise ValueError(f"roster entry {agent_id} is missing {field}")
+        if not isinstance(item["role_tags"], list):
+            raise ValueError(f"role_tags for {agent_id} must be an array")
+        if "read_only" in item and not isinstance(item["read_only"], bool):
+            raise ValueError(f"read_only for {agent_id} must be boolean")
+        _, _, version = avatars.read(config, item)
+        item["avatar_version"] = version
+    return data

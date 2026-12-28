@@ -1,0 +1,20 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "CommuniCore Commons agent roster",
+  "type": "array",
+  "minItems": 1,
+  "items": {
+    "type": "object",
+    "required": ["id", "name", "avatar", "personality", "background", "role_tags"],
+    "properties": {
+      "id": {"type": "string", "minLength": 1, "maxLength": 64, "pattern": "^[A-Za-z0-9_-]+$"},
+      "name": {"type": "string", "minLength": 1},
+      "avatar": {"type": "string", "pattern": "^[^/\\\\]+\\.(svg|png|jpe?g|webp)$"},
+      "personality": {"type": "string"},
+      "background": {"type": "string"},
+      "role_tags": {"type": "array", "items": {"type": "string"}},
+      "read_only": {"type": "boolean"}
+    },
+    "additionalProperties": false
+  }
+}

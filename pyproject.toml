@@ -1,0 +1,20 @@
+[build-system]
+requires = ["setuptools>=77.0.3"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "communicore"
+version = "0.1a0"
+license = "MIT"
+license-files = ["LICENSE"]
+requires-python = ">=3.13"
+dependencies = ["fastapi>=0.121,<1", "uvicorn>=0.35,<1", "jsonschema>=4.23,<5"]
+
+[project.scripts]
+communicore = "communicore.cli:main"
+
+[tool.setuptools.packages.find]
+include = ["communicore*"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]

@@ -1,0 +1,24 @@
+{"agent_id":"01","runtime_id":"thread-demo-a","workspace":"C:\\CommuniCore Commons","status":"thinking","current_task":"Inspecting the roster model","turn_count":1,"ts":"2026-01-01T10:00:00Z"}
+{"agent_id":"02","runtime_id":"thread-demo-b","workspace":"C:\\CommuniCore Commons","status":"tool","current_task":"Checking configuration","turn_count":1,"ts":"2026-01-01T10:00:02Z","detail":"read_file"}
+{"agent_id":"03","runtime_id":"thread-demo-c","workspace":"C:\\CommuniCore Commons","status":"idle","current_task":"Waiting for a task","turn_count":0,"ts":"2026-01-01T10:00:04Z"}
+{"agent_id":"04","runtime_id":"thread-demo-d","workspace":"C:\\CommuniCore Commons","status":"done","current_task":"Summarized project setup","turn_count":3,"ts":"2026-01-01T10:00:06Z"}
+{"agent_id":"05","runtime_id":"thread-demo-e","workspace":"C:\\CommuniCore Commons","status":"error","current_task":"Fixture error example","turn_count":1,"ts":"2026-01-01T10:00:08Z","detail":"Test error"}
+{"agent_id":"06","runtime_id":"thread-demo-f","workspace":"C:\\CommuniCore Commons","status":"stale","current_task":"No recent heartbeat","turn_count":2,"ts":"2026-01-01T10:00:10Z"}
+{"agent_id":"07","runtime_id":"thread-demo-g","workspace":"C:\\CommuniCore Commons","status":"thinking","current_task":"Reviewing accessible labels","turn_count":2,"ts":"2026-01-01T10:00:12Z"}
+{"agent_id":"08","runtime_id":"thread-demo-h","workspace":"C:\\CommuniCore Commons","status":"tool","current_task":"Running component checks","turn_count":2,"ts":"2026-01-01T10:00:14Z","detail":"pytest"}
+{"agent_id":"01","runtime_id":"thread-demo-a","workspace":"C:\\CommuniCore Commons","status":"tool","current_task":"Inspecting the roster model","turn_count":1,"ts":"2026-01-01T10:00:16Z","detail":"list_directory"}
+{"agent_id":"02","runtime_id":"thread-demo-b","workspace":"C:\\CommuniCore Commons","status":"thinking","current_task":"Checking configuration","turn_count":1,"ts":"2026-01-01T10:00:18Z"}
+{"agent_id":"03","runtime_id":"thread-demo-c","workspace":"C:\\CommuniCore Commons","status":"thinking","current_task":"Preparing a status update","turn_count":1,"ts":"2026-01-01T10:00:20Z"}
+{"agent_id":"04","runtime_id":"thread-demo-d","workspace":"C:\\CommuniCore Commons","status":"idle","current_task":"Ready for another task","turn_count":3,"ts":"2026-01-01T10:00:22Z"}
+{"agent_id":"05","runtime_id":"thread-demo-e","workspace":"C:\\CommuniCore Commons","status":"thinking","current_task":"Retrying a local check","turn_count":2,"ts":"2026-01-01T10:00:24Z"}
+{"agent_id":"06","runtime_id":"thread-demo-f","workspace":"C:\\CommuniCore Commons","status":"stale","current_task":"No recent heartbeat","turn_count":2,"ts":"2026-01-01T10:00:26Z"}
+{"agent_id":"07","runtime_id":"thread-demo-g","workspace":"C:\\CommuniCore Commons","status":"done","current_task":"Reviewed accessible labels","turn_count":2,"ts":"2026-01-01T10:00:28Z"}
+{"agent_id":"08","runtime_id":"thread-demo-h","workspace":"C:\\CommuniCore Commons","status":"tool","current_task":"Opening a pull request draft","turn_count":3,"ts":"2026-01-01T10:00:30Z","detail":"git status"}
+{"agent_id":"01","runtime_id":"thread-demo-a","workspace":"C:\\CommuniCore Commons","status":"done","current_task":"Inspected roster model","turn_count":1,"ts":"2026-01-01T10:00:32Z"}
+{"agent_id":"02","runtime_id":"thread-demo-b","workspace":"C:\\CommuniCore Commons","status":"tool","current_task":"Checking configuration","turn_count":1,"ts":"2026-01-01T10:00:34Z","detail":"read_file"}
+{"agent_id":"03","runtime_id":"thread-demo-c","workspace":"C:\\CommuniCore Commons","status":"idle","current_task":"Waiting for follow-up","turn_count":1,"ts":"2026-01-01T10:00:36Z"}
+{"agent_id":"04","runtime_id":"thread-demo-d","workspace":"C:\\CommuniCore Commons","status":"thinking","current_task":"Inspecting the event stream","turn_count":4,"ts":"2026-01-01T10:00:38Z"}
+{"agent_id":"05","runtime_id":"thread-demo-e","workspace":"C:\\CommuniCore Commons","status":"error","current_task":"Fixture error example","turn_count":2,"ts":"2026-01-01T10:00:40Z","detail":"Permission denied"}
+{"agent_id":"06","runtime_id":"thread-demo-f","workspace":"C:\\CommuniCore Commons","status":"stale","current_task":"No recent heartbeat","turn_count":2,"ts":"2026-01-01T10:00:42Z"}
+{"agent_id":"07","runtime_id":"thread-demo-g","workspace":"C:\\CommuniCore Commons","status":"tool","current_task":"Checking screen reader text","turn_count":3,"ts":"2026-01-01T10:00:44Z","detail":"axe"}
+{"agent_id":"08","runtime_id":"thread-demo-h","workspace":"C:\\CommuniCore Commons","status":"done","current_task":"Completed component checks","turn_count":3,"ts":"2026-01-01T10:00:46Z"}
