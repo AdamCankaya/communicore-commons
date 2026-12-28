@@ -1,4 +1,4 @@
-# CommuniCore Commons 0.1-alpha testing checklist
+# CommuniCore Commons 0.2-alpha testing checklist
 
 The Python suite, Angular unit tests, production build and Chromium replay checks passed on the development machine. The PowerShell and Unix scripts passed syntax checks. The items below still need hands-on verification. Mark an item complete only after recording the platform, versions and outcome.
 
@@ -9,6 +9,12 @@ The Python suite, Angular unit tests, production build and Chromium replay check
 - [ ] Reassign a worker, restart the daemon and resume the same thread. Confirm its character persists. Check overflow with more active workers than characters and verify a stale slot can be reclaimed.
 - [ ] Leave a worker silent past the timeout, then resume it. Rotate the log and restart the IDE. Check for missing or duplicated activity.
 - [ ] If using a hook, try the [documented request](api.md) with a synthetic task. Verify that an invalid token or unselected workspace is rejected. Test each source separately before combining them.
+
+## Workspace and roster checks
+
+- [ ] Add two projects, pin different rosters, and restart in live mode. Verify the saved choices and independent character assignments in both tabs.
+- [ ] Start a new named conversation with a matching roster title. Verify its character, then manually reassign it and check that the new assignment survives restart.
+- [ ] Remove the last monitored project and verify that new events are ignored until a project is added. Confirm that replay edits leave live settings unchanged.
 
 ## First launch and shutdown
 

@@ -1,6 +1,6 @@
 # CommuniCore Commons
 
-**Version 0.1-alpha** · [MIT License](LICENSE) · [Alpha testing checklist](docs/alpha-testing.md)
+**Version 0.2-alpha** · [MIT License](LICENSE) · [Alpha testing checklist](docs/alpha-testing.md)
 
 **For everyday monitoring, double-click `Start-CommuniCore.bat` on Windows or run `sh start.sh` on macOS or Linux.** The launcher handles setup and starts live monitoring. [Replay](#manual-installation-and-replay) is an optional demo with simulated activity.
 
