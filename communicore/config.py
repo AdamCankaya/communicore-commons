@@ -7,6 +7,8 @@ import tomllib
 import json
 from tempfile import NamedTemporaryFile
 
+import tomlkit
+
 
 @dataclass(frozen=True)
 class Config:
@@ -68,6 +70,8 @@ def load(path: Path) -> Config:
         source=path,
     )
     validate(config)
+    if "workspaces" not in paths:
+        raise ValueError("paths.workspaces must be configured (an empty array disables all projects)")
     return config
 
 
@@ -83,8 +87,6 @@ def validate(config: Config) -> None:
         raise ValueError("server.port must be between 1 and 65535")
     if config.stale_timeout < 1 or config.history_cap < 1:
         raise ValueError("stale_timeout and history_cap must be positive")
-    if not config.workspaces:
-        raise ValueError("at least one workspace root must be configured")
     for key, items in (("codex", config.codex_paths), ("intellij", config.idea_paths), ("workspaces", config.workspaces)):
         if any(not isinstance(p, Path) for p in items):
             raise ValueError(f"{key} paths must be filesystem paths")
@@ -104,26 +106,60 @@ def init(path: Path) -> Config:
 
     home = Path.home()
     codex = home / ".codex" / "sessions"
-    roster = Path("agents.roster.json")
-    avatars = Path("assets/avatars")
+    builtin_root = Path(__file__).resolve().parents[1]
     codex_value = ask("Codex log/event folders (comma-separated)", str(codex) if codex.exists() else "")
     idea_value = ask("Optional IntelliJ JSONL folders (comma-separated)", "")
     workspace_value = ask("Workspace roots (comma-separated)", str(Path.cwd()))
+    host_value = ask("Loopback bind address", "127.0.0.1")
+    port_value = ask("Port", "4747")
+    timeout_value = ask("Stale timeout seconds", "120")
+    history_value = ask("Redacted history cap", "100")
+    roster_choice = ask("Roster JSON (classic, pavilion, basil, or custom path)", "classic")
+    builtin_key = roster_choice.casefold()
+    if builtin_key in {"classic", "pavilion", "basil"}:
+        roster_path = builtin_roster(builtin_key, builtin_root)
+        avatars_path = builtin_root / "assets" / "avatars"
+        roster_default = str(roster_path)
+        avatar_default = str(avatars_path)
+    else:
+        roster_path = Path(roster_choice).expanduser()
+        if not roster_path.is_absolute():
+            roster_path = path.parent / roster_path
+        roster_default = str(roster_path.resolve())
+        avatar_default = str(path.parent / "assets" / "avatars")
+    if builtin_key in {"classic", "pavilion", "basil"}:
+        roster_value = str(roster_path)
+    else:
+        roster_value = str(roster_path.resolve())
+    avatars_value = ask("Avatars directory", avatar_default)
+    redact_paths_value = ask("Redact local paths? (true/false)", "true").lower()
+    redact_env_value = ask("Redact environment values? (true/false)", "true").lower()
     quoted = lambda value: json.dumps(value, ensure_ascii=False)
     content = (
-        "[server]\n" + f'host = {quoted(ask("Loopback bind address", "127.0.0.1"))}\n'
-        + f'port = {ask("Port", "4747")}\n'
-        + f'stale_timeout = {ask("Stale timeout seconds", "120")}\n'
-        + f'history_cap = {ask("Redacted history cap", "100")}\n\n[paths]\n'
-        + f'roster = {quoted(ask("Roster JSON path", str(roster)))}\n'
-        + f'avatars = {quoted(ask("Avatars directory", str(avatars)))}\n'
+        "[server]\n" + f'host = {quoted(host_value)}\n'
+        + f'port = {port_value}\n'
+        + f'stale_timeout = {timeout_value}\n'
+        + f'history_cap = {history_value}\n\n[paths]\n'
+        + f'roster = {quoted(roster_value)}\n'
+        + f'avatars = {quoted(avatars_value)}\n'
         + f'codex = [{", ".join(quoted(x.strip()) for x in codex_value.split(",") if x.strip())}]\n'
         + f'intellij = [{", ".join(quoted(x.strip()) for x in idea_value.split(",") if x.strip())}]\n\n'
         + f'workspaces = [{", ".join(quoted(x.strip()) for x in workspace_value.split(",") if x.strip())}]\n\n'
         + '[privacy]\n'
-        + f'redact_paths = {ask("Redact local paths? (true/false)", "true").lower()}\n'
-        + f'redact_env = {ask("Redact environment values? (true/false)", "true").lower()}\n'
+        + f'redact_paths = {redact_paths_value}\n'
+        + f'redact_env = {redact_env_value}\n'
     )
+    if path.is_file():
+        try:
+            previous = tomlkit.parse(path.read_text(encoding="utf-8"))
+            generated = tomlkit.parse(content)
+            for key in ("rosters", "workspace_rosters"):
+                if key in previous:
+                    generated[key] = previous[key]
+            content = tomlkit.dumps(generated)
+        except (OSError, tomlkit.exceptions.ParseError):
+            # A broken old config is replaced by the newly validated wizard output.
+            pass
     with NamedTemporaryFile("w", encoding="utf-8", dir=path.parent, delete=False) as stream:
         candidate = Path(stream.name)
         stream.write(content)
@@ -133,3 +169,19 @@ def init(path: Path) -> Config:
     finally:
         candidate.unlink(missing_ok=True)
     return load(path)
+
+
+def builtin_roster(name: str, root: Path | None = None) -> Path:
+    """Return a shipped roster path for a named default choice."""
+    if name not in {"classic", "pavilion", "basil"}:
+        raise ValueError("roster choice must be classic, pavilion, or basil")
+    base = (root or Path(__file__).resolve().parents[1]).resolve()
+    filename = {
+        "classic": "agents.roster.json",
+        "pavilion": "agents.pavilion.roster.json",
+        "basil": "agents.basil.roster.json",
+    }[name]
+    candidate = (base / filename).resolve()
+    if candidate.parent != base or not candidate.is_file():
+        raise FileNotFoundError(f"The built-in {name} roster is unavailable.")
+    return candidate

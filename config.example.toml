@@ -11,6 +11,16 @@ codex = []
 intellij = []
 workspaces = ["."]
 
+# Optional named profiles for workspace-specific assignments. Paths are relative
+# to this config file. Built-in profile names are classic, pavilion, and basil.
+# [rosters.land]
+# roster = "rosters/land.json"
+# avatars = "assets/land"
+#
+# Dashboard selections are stored by absolute workspace path:
+# [workspace_rosters]
+# "C:/projects/land" = "land"
+
 [privacy]
 redact_paths = true
 redact_env = true

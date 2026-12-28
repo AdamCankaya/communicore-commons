@@ -5,7 +5,9 @@ import json
 import secrets
 from contextlib import asynccontextmanager, suppress
 from datetime import UTC, datetime
+from dataclasses import replace
 from pathlib import Path
+from urllib.parse import quote
 
 from fastapi import FastAPI, HTTPException, Request, Response
 from fastapi.responses import FileResponse, StreamingResponse
@@ -13,6 +15,9 @@ from fastapi.staticfiles import StaticFiles
 
 from . import avatars, doctor, roster
 from .bindings import Bindings
+from .config import load as load_config
+from .projects import load_settings, save_settings
+from .telemetry.engine import workspace_label
 from .telemetry import Engine, replay
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -37,7 +42,43 @@ def frame(sequence, kind, data):
 
 
 def create_app(config, directory: Path, demo=False):
-    people = roster.load(config)
+    choices = {
+        key: replace(config, roster=ROOT / filename, avatars=ROOT / "assets/avatars")
+        for key, filename in (("classic", "agents.roster.json"), ("pavilion", "agents.pavilion.roster.json"),
+                              ("basil", "agents.basil.roster.json"))
+    }
+    active = next((key for key, candidate in choices.items()
+                   if (candidate.roster, candidate.avatars) == (config.roster, config.avatars)), "custom")
+    if active == "custom":
+        choices["custom"] = config
+    else:
+        # A CLI preset must not displace a custom profile pinned by a project.
+        saved = load_config(config.source)
+        if not any((saved.roster, saved.avatars) == (c.roster, c.avatars) for c in choices.values()):
+            choices["custom"] = saved
+    overrides, named = load_settings(config)
+    choices.update(named)
+
+    def load_profiles(default, assigned):
+        profiles = {}
+        for key in {default, *assigned.values()}:
+            if key not in choices:
+                raise ValueError("Unknown workspace roster")
+            encoded = quote(key, safe="")
+            members = roster.load(choices[key])
+            sheet = avatars.portrait_sprite(choices[key], members)
+            for person in members:
+                person["avatar_url"] = f"/media/{person['id']}?profile={encoded}&v={person['avatar_version']}"
+                if "avatar_sprite" in person:
+                    person["avatar_sprite"] = person["avatar_sprite"].replace("?v=", f"?profile={encoded}&v=")
+            profiles[key] = members, sheet
+        return profiles
+
+    def public_members(members):
+        return [{k: v for k, v in p.items() if not k.startswith("match_")} for p in members]
+
+    profiles = load_profiles(active, overrides)
+    people = public_members(profiles[active][0])
     clients = set()
     sequence = 0
     watcher_error = False
@@ -74,6 +115,9 @@ def create_app(config, directory: Path, demo=False):
         next_scan = 0
         while True:
             try:
+                if demo and not config.workspaces:
+                    await asyncio.sleep(1)
+                    continue
                 if demo:
                     item = events[index % len(events)]
                     engine.ingest(dict(item, workspace=str(config.workspaces[0]),
@@ -98,6 +142,7 @@ def create_app(config, directory: Path, demo=False):
         nonlocal engine
         bindings = Bindings(":memory:" if demo else directory / "bindings.sqlite")
         engine = Engine(config, bindings, [p["id"] for p in people], publish)
+        configure()
         worker = asyncio.create_task(watch())
         try:
             yield
@@ -156,7 +201,7 @@ def create_app(config, directory: Path, demo=False):
 
     @app.get("/api/diagnostics")
     async def diagnostics():
-        warnings = [] if demo else doctor.check(config)
+        warnings = [] if demo else doctor.check(replace(choices[active], workspaces=config.workspaces))
         if watcher_error:
             warnings.append("Telemetry watcher encountered an unreadable source.")
         return {"warnings": warnings}
@@ -165,17 +210,110 @@ def create_app(config, directory: Path, demo=False):
     async def personas():
         return people
 
+    @app.get("/api/roster/active")
+    async def selection():
+        return {"active": active, "choices": list(choices)}
+
+    @app.put("/api/roster/active")
+    async def switch(request: Request):
+        key = (await body(request)).get("roster")
+        if not isinstance(key, str) or key not in choices:
+            raise HTTPException(422, "Unknown roster.")
+        return activate(key)
+
     @app.put("/api/roster/reload")
     async def reload_people():
+        return activate(active)
+
+    def configure():
+        teams = {root: profiles[overrides.get(root, active)][0] for root in config.workspaces}
+        engine.configure_projects({root: [p["id"] for p in team] for root, team in teams.items()}, teams)
+        live_slots.clear()
+
+    def project_id(root):
+        return hashlib.sha256(str(root).encode()).hexdigest()[:24]
+
+    def overview():
+        states = engine.snapshot()
+        projects = []
+        for root in config.workspaces:
+            label = workspace_label(root)
+            key = overrides.get(root, active)
+            count = sum(s["workspace"] == label and s["status"] in ("thinking", "tool") for s in states)
+            projects.append(dict(id=project_id(root), label=label, roster=key, inherits=root not in overrides,
+                                 active=count, available=root.is_dir(), personas=public_members(profiles[key][0])))
+        return dict(projects=projects, choices=list(choices), default_roster=active, replay=demo)
+
+    def apply_settings(key, roots, assigned, *, persist):
+        nonlocal config, active, people, overrides, profiles
         try:
-            updated = roster.load(config)
+            updated = load_profiles(key, assigned)
         except (ValueError, OSError):
             raise HTTPException(422, "Check roster and portrait files.") from None
-        engine.update_ids([p["id"] for p in updated])
-        people[:] = updated
+        if persist and not demo:
+            try:
+                save_settings(config, roots, assigned, expected_overrides=overrides)
+            except (ValueError, OSError):
+                raise HTTPException(409, "Cannot save projects. Check config.toml and restart.") from None
+        config = replace(config, workspaces=roots)
+        active, overrides, profiles = key, assigned, updated
+        people = public_members(profiles[key][0])
+        configure()
         broadcast(people, "roster")
+        broadcast(overview(), "workspaces")
         broadcast(engine.snapshot(), "snapshot")
+
+    def activate(key):
+        apply_settings(key, config.workspaces, overrides, persist=False)
         return people
+
+    @app.get("/api/workspaces")
+    async def workspaces():
+        return overview()
+
+    def find_root(identifier):
+        for root in config.workspaces:
+            if project_id(root) == identifier:
+                return root
+        raise HTTPException(404, "Unknown project.")
+
+    def update_project(roots, root, key):
+        if not isinstance(key, str) or (key and key not in choices):
+            raise HTTPException(422, "Unknown roster.")
+        assigned = overrides.copy()
+        if key:
+            assigned[root] = key
+        else:
+            assigned.pop(root, None)
+        apply_settings(active, roots, assigned, persist=True)
+        return overview()
+
+    @app.post("/api/workspaces")
+    async def add_project(request: Request):
+        data = await body(request)
+        value = data.get("path")
+        try:
+            if (not isinstance(value, str) or value.startswith(("//", chr(92) * 2))
+                    or not Path(value).is_absolute()):
+                raise ValueError
+            root = Path(value).resolve(strict=True)
+            if not root.is_dir():
+                raise ValueError
+        except (ValueError, OSError, RuntimeError):
+            raise HTTPException(422, "Enter an existing absolute local project directory.") from None
+        if root in config.workspaces:
+            raise HTTPException(409, "Project already monitored.")
+        return update_project([*config.workspaces, root], root, data.get("roster", ""))
+
+    @app.put("/api/workspaces/{identifier}")
+    async def assign_project(identifier: str, request: Request):
+        data = await body(request)
+        return update_project(config.workspaces, find_root(identifier), data.get("roster"))
+
+    @app.delete("/api/workspaces/{identifier}")
+    async def remove_project(identifier: str):
+        root = find_root(identifier)
+        return update_project([p for p in config.workspaces if p != root], root, "")
 
     @app.get("/api/agents")
     async def snapshot():
@@ -192,7 +330,7 @@ def create_app(config, directory: Path, demo=False):
         if not Path(raw["workspace"]).is_absolute() or "\0" in raw["workspace"]:
             raise HTTPException(422)
         event = {k: raw[k] for k in ("workspace", "runtime_id", "status", "current_task",
-                                    "turn_count", "ts", "tool_name") if k in raw}
+                                    "turn_count", "ts", "tool_name", "agent_nickname", "agent_role") if k in raw}
         if any(not isinstance(v, str) for k, v in event.items() if k != "turn_count"):
             raise HTTPException(422)
         turns = event.get("turn_count", 0)
@@ -211,7 +349,9 @@ def create_app(config, directory: Path, demo=False):
         data = await body(request)
         target = data.get("agent_id")
         workspace = data.get("workspace")
-        if target not in [p["id"] for p in people] or not isinstance(workspace, str):
+        team = next((profiles[overrides.get(root, active)][0] for root in config.workspaces
+                     if workspace_label(root) == workspace), [])
+        if target not in [p["id"] for p in team] or not isinstance(workspace, str):
             raise HTTPException(422)
         try:
             return engine.rebind(workspace, runtime_id, target)
@@ -225,6 +365,7 @@ def create_app(config, directory: Path, demo=False):
             clients.add(queue)
             try:
                 yield frame(sequence, "roster", people)
+                yield frame(sequence, "workspaces", overview())
                 yield frame(sequence, "snapshot", engine.snapshot())
                 while True:
                     try:
@@ -240,12 +381,23 @@ def create_app(config, directory: Path, demo=False):
         return StreamingResponse(stream(), media_type="text/event-stream",
                                  headers={"X-Accel-Buffering": "no"})
 
+    @app.get("/art/pavilion.svg")
+    async def pavilion_sprite(profile: str = ""):
+        sprite = profiles.get(profile or active, ([], None))[1]
+        if sprite is None:
+            raise HTTPException(404)
+        return Response(sprite, media_type="image/svg+xml", headers={
+            "Cache-Control": "private, max-age=3600",
+            "Content-Security-Policy": "default-src 'none'; img-src data:; sandbox",
+        })
+
     @app.get("/media/{agent_id}")
-    async def media(agent_id: str, request: Request):
+    async def media(agent_id: str, request: Request, profile: str = ""):
+        key = profile or active
         try:
-            person = next((p for p in people if p["id"] == agent_id), None)
+            person = next((p for p in profiles.get(key, ([], None))[0] if p["id"] == agent_id), None)
             if person:
-                payload, mime, version = avatars.read(config, person)
+                payload, mime, version = avatars.read(choices[key], person)
             elif agent_id.startswith("overflow-") and agent_id[9:].isdigit():
                 payload = (b'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64">'
                            b'<circle cx="32" cy="32" r="32" fill="#20343b"/>'
@@ -257,7 +409,7 @@ def create_app(config, directory: Path, demo=False):
         except (StopIteration, OSError, ValueError):
             raise HTTPException(404) from None
         headers = {"ETag": f'"{version}"', "Cache-Control": "private, no-cache",
-                   "Content-Security-Policy": "default-src 'none'; style-src 'unsafe-inline'; sandbox"}
+                   "Content-Security-Policy": "default-src 'none'; img-src data:; style-src 'unsafe-inline'; sandbox"}
         if request.headers.get("if-none-match") == headers["ETag"]:
             return Response(status_code=304, headers=headers)
         return Response(payload, media_type=mime, headers=headers)

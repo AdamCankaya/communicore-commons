@@ -1,0 +1,96 @@
+import json
+
+from fastapi.testclient import TestClient
+
+from communicore import config
+from communicore.api import ROOT, create_app
+
+URL = "/api/workspaces"
+HEADERS = {"X-CommuniCore": "1"}
+
+
+def setup_projects(tmp_path):
+    source = tmp_path / "config.toml"
+    first = tmp_path / "first"
+    second = tmp_path / "second"
+    first.mkdir()
+    second.mkdir()
+    source.write_text("[paths]\nroster = " + json.dumps(str(ROOT / "agents.roster.json"))
+                      + "\navatars = " + json.dumps(str(ROOT / "assets/avatars"))
+                      + '\nworkspaces = ["first"]\n', encoding="utf-8")
+    return source, first, second
+
+
+def dashboard(source, demo=False):
+    return TestClient(create_app(config.load(source), source.parent, demo), base_url="http://127.0.0.1:4747")
+
+
+def test_projects_live(tmp_path):
+    source, first, second = setup_projects(tmp_path)
+    with dashboard(source) as client:
+        add = dict(path=str(second), roster="pavilion")
+        assert client.post(URL, json=add).status_code == 403
+        for bad in ("relative", str(source), str(tmp_path / "absent")):
+            assert client.post(URL, json=dict(path=bad), headers=HEADERS).status_code == 422
+        a, b = client.post(URL, json=add, headers=HEADERS).json()["projects"]
+        assert client.post(URL, json=add, headers=HEADERS).status_code == 409
+        assert a["inherits"] and not b["inherits"]
+        assert a["active"] == b["active"] == 0
+        assert a["personas"][0]["name"] == "Mira Sol"
+        assert b["personas"][0]["name"] == "Skipper"
+        assert client.get(b["personas"][0]["avatar_sprite"]).status_code == 200
+        assert len({client.get(p["personas"][0]["avatar_url"]).headers["etag"] for p in [a, b]}) == 2
+        token = (tmp_path / ".ingest-token").read_text()
+        auth = {"Authorization": "Bearer " + token}
+        for path in (first, second):
+            event = dict(workspace=str(path), runtime_id="same", status="thinking", agent_role="track_worker")
+            state = client.post("/api/ingest", json=event, headers=auth).json()
+            assert state["agent_id"] == "08"
+        assert [p["active"] for p in client.get(URL).json()["projects"]] == [1, 1]
+        assert client.delete(URL + "/" + a["id"], headers=HEADERS).is_success
+        assert [s["workspace"] for s in client.get("/api/agents").json()] == [b["label"]]
+        assert client.post("/api/ingest", json=dict(event, workspace=str(first)), headers=auth).status_code == 422
+    with dashboard(source) as client:
+        project, = client.get(URL).json()["projects"]
+        assert project["roster"] == "pavilion" and project["id"] == b["id"]
+        route = URL + "/" + project["id"]
+        assert client.put(route, json={"roster": "missing"}, headers=HEADERS).status_code == 422
+        assert client.put(route, json={"roster": ""}, headers=HEADERS).json()["projects"][0]["inherits"]
+        assert client.delete(route, headers=HEADERS).json()["projects"] == []
+        assert client.post("/api/ingest", json=event, headers=auth).status_code == 422
+    assert config.load(source).workspaces == []
+    assert first.is_dir() and second.is_dir()
+
+
+def test_replay_does_not_write(tmp_path):
+    source, _, second = setup_projects(tmp_path)
+    before = source.read_bytes()
+    with dashboard(source, True) as client:
+        payload = client.post(URL, json={"path": str(second)}, headers=HEADERS).json()
+        assert payload["replay"] and len(payload["projects"]) == 2
+    assert source.read_bytes() == before
+
+
+def test_bundled_named_threads_and_private_rules(tmp_path):
+    source, first, _ = setup_projects(tmp_path)
+    sessions = tmp_path / "sessions"
+    sessions.mkdir()
+    with source.open("a", encoding="utf-8") as out:
+        out.write('codex = ["sessions"]\n[workspace_rosters]\n"first" = "basil"\n')
+    people = json.loads((ROOT / "agents.basil.roster.json").read_text(encoding="utf-8"))
+    index = tmp_path / "session_index.jsonl"
+    index.write_text("".join(json.dumps(dict(id="thread-" + p["id"], thread_name=p["match_thread_titles"][0]))
+                             + "\n" for p in people), encoding="utf-8")
+    with dashboard(source) as client:
+        project, = client.get(URL).json()["projects"]
+        assert [p["name"] for p in project["personas"]] == [
+            "Atlas", "Ada", "Max", "Sentinel", "Sage", "Athena", "Clara", "Iris"
+        ]
+        assert project["personas"][-1]["read_only"]
+        assert "match_thread_titles" not in str(project)
+        token = (tmp_path / ".ingest-token").read_text()
+        for p in reversed(project["personas"]):
+            assert client.get(p["avatar_url"]).headers["content-type"] == "image/png"
+            event = dict(workspace=str(first), runtime_id="thread-" + p["id"], status="thinking")
+            result = client.post("/api/ingest", json=event, headers={"Authorization": "Bearer " + token})
+            assert result.json()["agent_id"] == p["id"]

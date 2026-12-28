@@ -39,6 +39,7 @@ def test_live_sse_rebind_and_reconnect(tmp_path):
 
             with client.open(url + "events", timeout=4) as stream:
                 assert len(read_event(stream, "roster")) == 8
+                assert len(read_event(stream, "workspaces")["projects"]) == 1
                 assert read_event(stream, "snapshot") == []
                 token = (tmp_path / ".ingest-token").read_text()
                 event = dict(workspace=str(tmp_path), runtime_id="thread", status="tool",
@@ -57,6 +58,7 @@ def test_live_sse_rebind_and_reconnect(tmp_path):
                 assert read_event(stream, "message")["agent_id"] == "03"
             with client.open(url + "events", timeout=4) as stream:
                 read_event(stream, "roster")
+                assert len(read_event(stream, "workspaces")["projects"]) == 1
                 assert read_event(stream, "snapshot")[0]["agent_id"] == "03"
         finally:
             server.should_exit = True

@@ -29,6 +29,27 @@ def test_roster_and_avatar_hash(tmp_path):
     cfg = config.Config("127.0.0.1", 4747, ROOT / "agents.roster.json", ROOT / "assets/avatars", [], [], [tmp_path], 120, 100, True, True, ROOT / "config.example.toml")
     agents = roster.load(cfg)
     assert len(agents) == 8
+    assert [agent["name"] for agent in agents] == [
+        "Mira Sol", "Tavi North", "Jun Vale", "Sera Lin",
+        "Oren Pike", "Niko Reed", "Asha Bell", "Eli Rowan",
+    ]
+    assert [agent["avatar"] for agent in agents] == [f"{i:02d}.svg" for i in range(1, 9)]
+    body, mime, version = avatars.read(cfg, agents[0])
+    assert body and mime == "image/svg+xml" and agents[0]["avatar_version"] == version
+
+
+def test_pavilion_roster_and_avatar_hash():
+    cfg = config.Config("127.0.0.1", 4747, ROOT / "agents.pavilion.roster.json", ROOT / "assets/avatars", [], [], [ROOT], 120, 100, True, True, ROOT / "config.example.toml")
+    agents = roster.load(cfg)
+    assert [agent["name"] for agent in agents] == [
+        "Skipper", "Nova", "Sprout", "Beacon",
+        "Dash", "Prism", "Reef", "Rivet",
+    ]
+    assert [agent["avatar"] for agent in agents] == [
+        f"pavilion-{i:02d}.svg" for i in range(1, 9)
+    ]
+    assert [agent["id"] for agent in agents] == [f"{i:02d}" for i in range(1, 9)]
+    assert next(agent for agent in agents if agent["id"] == "03")["read_only"] is True
     body, mime, version = avatars.read(cfg, agents[0])
     assert body and mime == "image/svg+xml" and agents[0]["avatar_version"] == version
 

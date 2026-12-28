@@ -59,6 +59,39 @@ def test_overview_and_cache(dashboard):
     assert dashboard.get("/api/events", headers={"Origin": "http://example.org"}).status_code == 403
 
 
+def test_roster_switch_is_session_scoped_and_preserves_leases(dashboard, tmp_path):
+    url = "/api/roster/active"
+    headers = {"X-CommuniCore": "1"}
+    assert dashboard.get(url).json() == {"active": "custom", "choices": ["classic", "pavilion", "basil", "custom"]}
+    assert dashboard.put(url, json={"roster": "pavilion"}).status_code == 403
+    assert dashboard.put(url, headers=headers, json={"roster": "../secret"}).status_code == 422
+    token = (tmp_path / ".ingest-token").read_text()
+    event = dict(workspace=str(tmp_path), runtime_id="crew-1", status="thinking", turn_count=5)
+    assert dashboard.post("/api/ingest", json=event, headers={"Authorization": "Bearer " + token}).is_success
+    before = dashboard.get("/api/agents").json()
+    original = dashboard.get("/media/01").headers["etag"]
+    response = dashboard.put(url, headers=headers, json={"roster": "pavilion"})
+    assert response.json()[0]["name"] == "Skipper"
+    sources = [p["avatar_sprite"] for p in response.json()]
+    assert len(set(sources)) == 8
+    assert len({url.split("#")[0] for url in sources}) == 1
+    sheet = dashboard.get(sources[0])
+    assert sheet.content.count(b"<view ") == 8
+    assert sheet.content.count(b"data:image/png;base64,") == 1
+    assert dashboard.get("/api/agents").json() == before
+    portrait = dashboard.get("/media/01", headers={"If-None-Match": original})
+    assert portrait.status_code == 200 and b"data:image/png;base64," in portrait.content
+    assert dashboard.put("/api/roster/reload", headers=headers).json()[0]["name"] == "Skipper"
+    saved = tmp_path / "roster.json"
+    assert json.loads(saved.read_text())[0]["name"] == "Mira Sol"
+    saved.write_text("[]")
+    assert dashboard.put(url, headers=headers, json={"roster": "custom"}).status_code == 422
+    assert dashboard.get(url).json()["active"] == "pavilion"
+    assert dashboard.put(url, headers=headers, json={"roster": "classic"}).json()[0]["name"] == "Mira Sol"
+    assert dashboard.get("/media/01").headers["etag"] == original
+    assert dashboard.get("/api/agents").json() == before
+
+
 def test_reload_preserves_valid_roster(dashboard, tmp_path):
     url = "/api/roster/reload"
     assert dashboard.put(url).status_code == 403

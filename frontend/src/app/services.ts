@@ -1,11 +1,22 @@
 import { Injectable, computed, signal } from "@angular/core";
 import { HttpClient } from "@angular/common/http";
 import { Observable, Subject, timer } from "rxjs";
-import { Live, Persona } from "./models";
+import { Live, Persona, WorkspacesPayload } from "./models";
+
+export type RosterId = "classic" | "pavilion" | "basil" | "custom";
+export type RosterSelection = { active: RosterId; choices: RosterId[] };
 
 @Injectable({ providedIn: "root" })
 export class RosterConfigService {
   constructor(private http: HttpClient) {}
+  selection(): Observable<RosterSelection> {
+    return this.http.get<RosterSelection>("/api/roster/active");
+  }
+  activate(roster: RosterId): Observable<Persona[]> {
+    return this.http.put<Persona[]>("/api/roster/active", { roster }, {
+      headers: { "X-CommuniCore": "1" },
+    });
+  }
   roster(): Observable<Persona[]> {
     return this.http.get<Persona[]>("/api/roster");
   }
@@ -25,6 +36,24 @@ export class RosterConfigService {
   }
   agents(): Observable<Live[]> {
     return this.http.get<Live[]>("/api/agents");
+  }
+  workspaces(): Observable<WorkspacesPayload> {
+    return this.http.get<WorkspacesPayload>("/api/workspaces");
+  }
+  addWorkspace(path: string, roster: string): Observable<WorkspacesPayload> {
+    return this.http.post<WorkspacesPayload>("/api/workspaces", { path, roster }, {
+      headers: { "X-CommuniCore": "1" },
+    });
+  }
+  setWorkspaceRoster(id: string, roster: string): Observable<WorkspacesPayload> {
+    return this.http.put<WorkspacesPayload>(`/api/workspaces/${encodeURIComponent(id)}`, { roster }, {
+      headers: { "X-CommuniCore": "1" },
+    });
+  }
+  removeWorkspace(id: string): Observable<WorkspacesPayload> {
+    return this.http.delete<WorkspacesPayload>(`/api/workspaces/${encodeURIComponent(id)}`, {
+      headers: { "X-CommuniCore": "1" },
+    });
   }
   reload(): Observable<Persona[]> {
     return this.http.put<Persona[]>(
@@ -146,9 +175,11 @@ export class AgentStreamService {
   private messages = new Subject<Live>();
   private snapshots = new Subject<Live[]>();
   private rosterUpdates = new Subject<Persona[]>();
+  private workspaceUpdates = new Subject<WorkspacesPayload>();
   readonly events = this.messages.asObservable();
   readonly snapshotEvents = this.snapshots.asObservable();
   readonly rosterEvents = this.rosterUpdates.asObservable();
+  readonly workspaceEvents = this.workspaceUpdates.asObservable();
   replay(): void {
     this.stopped = true;
     this.source?.close();
@@ -212,6 +243,11 @@ export class AgentStreamService {
       } catch {
         /* Ignore malformed rosters. */
       }
+    });
+    source.addEventListener("workspaces", (event) => {
+      try {
+        this.workspaceUpdates.next(JSON.parse((event as MessageEvent).data) as WorkspacesPayload);
+      } catch { /* Ignore malformed workspace frames. */ }
     });
   }
   private parse(raw: string): void {

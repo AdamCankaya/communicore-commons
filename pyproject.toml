@@ -8,7 +8,7 @@ version = "0.1a0"
 license = "MIT"
 license-files = ["LICENSE"]
 requires-python = ">=3.13"
-dependencies = ["fastapi>=0.121,<1", "uvicorn>=0.35,<1", "jsonschema>=4.23,<5"]
+dependencies = ["tomlkit>=0.13,<1", "fastapi>=0.121,<1", "uvicorn>=0.35,<1", "jsonschema>=4.23,<5"]
 
 [project.scripts]
 communicore = "communicore.cli:main"

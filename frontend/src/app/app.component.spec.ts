@@ -38,7 +38,9 @@ describe("Commons dashboard", () => {
           useValue: {
             get: (url: string) =>
               of(
-                url === "/api/roster"
+                url === "/api/roster/active"
+                  ? { active: "classic", choices: ["classic", "pavilion"] }
+                  : url === "/api/roster"
                   ? people
                   : url === "/api/diagnostics"
                     ? { warnings: [] }
@@ -53,6 +55,16 @@ describe("Commons dashboard", () => {
       ],
     }),
   );
+  it("offers both built-in rosters and announces a session change", () => {
+    const fixture = TestBed.createComponent(AppComponent);
+    fixture.detectChanges();
+    const picker: HTMLSelectElement = fixture.nativeElement.querySelector("cc-roster-picker select");
+    expect(Array.from(picker.options, option => option.text)).toEqual(["Classic", "Pavilion Crew"]);
+    picker.value = "pavilion";
+    picker.dispatchEvent(new Event("change"));
+    fixture.detectChanges();
+    expect(fixture.nativeElement.textContent).toContain("Pavilion Crew roster active");
+  });
   it("renders semantic landmarks, a roster and labeled filter controls", () => {
     const fixture = TestBed.createComponent(AppComponent);
     fixture.detectChanges();

@@ -1,3 +1,4 @@
+param([ValidateSet("classic", "pavilion", "basil")][string]$Roster)
 $ErrorActionPreference = "Stop"
 Set-Location -LiteralPath $PSScriptRoot
 $env:PYTHONIOENCODING = "utf-8"
@@ -17,11 +18,13 @@ if (!(Test-Path $python)) {
 & $python -c "import sys; assert sys.version_info >= (3,13), 'Python 3.13+ required'"
 if ($LASTEXITCODE) { exit $LASTEXITCODE }
 $marker = Get-Item .venv\.installed -ErrorAction SilentlyContinue
-& $python -c "import fastapi, uvicorn, jsonschema"
+& $python -c "import fastapi, uvicorn, jsonschema, tomlkit"
 if ($LASTEXITCODE -or !$marker -or (Get-Item pyproject.toml).LastWriteTime -gt $marker.LastWriteTime -or (Get-Item requirements.txt).LastWriteTime -gt $marker.LastWriteTime) {
     & $python -m pip install -r requirements.txt
     if ($LASTEXITCODE) { exit $LASTEXITCODE }
     New-Item -ItemType File -Path .venv\.installed -Force | Out-Null
 }
-& $python -m communicore launch
+$launchOptions = @()
+if ($Roster) { $launchOptions = @("--roster", $Roster) }
+& $python -m communicore launch @launchOptions
 exit $LASTEXITCODE

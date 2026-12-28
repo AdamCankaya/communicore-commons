@@ -4,6 +4,8 @@ export interface Persona {
   name: string;
   avatar: string;
   avatar_version?: string;
+  avatar_sprite?: string;
+  avatar_url?: string;
   personality: string;
   background: string;
   role_tags: string[];
@@ -16,6 +18,8 @@ export interface Live {
   status: Status;
   current_task: string;
   detail?: string;
+  agent_nickname?: string;
+  agent_role?: string;
   turn_count: number;
   ts: string;
   history?: Array<{
@@ -26,4 +30,19 @@ export interface Live {
     detail?: string;
     tool?: string;
   }>;
+}
+export interface Project {
+  id: string;
+  label: string;
+  roster: string;
+  active: number;
+  available: boolean;
+  inherits: boolean;
+  personas: Persona[];
+}
+export interface WorkspacesPayload {
+  projects: Project[];
+  choices: string[];
+  default_roster: string;
+  replay: boolean;
 }

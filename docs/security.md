@@ -11,3 +11,9 @@ The rollout adapter discards reasoning, command arguments and output bodies. The
 SQLite contains runtime identifiers, character IDs and workspace hashes. These hashes distinguish projects and do not provide anonymity. To reset leases, stop the daemon and move bindings.sqlite and any matching WAL and SHM files to protected storage. Do not commit local config, tokens, databases or real transcripts.
 
 Use trusted portrait assets. The media endpoint scopes filenames to the configured folder and sends a restrictive content security policy. Portrait bytes are served to local clients. Review image metadata before sharing screenshots.
+
+## Project access
+
+Adding a project authorizes monitoring of telemetry under that root, including subdirectories. Select the narrowest directory you need. Removing a nested root leaves it within scope if you also monitor a parent folder. Remove the parent to exclude its subtree. Removal does not erase project files or historical SQLite leases. Project paths are stored locally in config.toml. The dashboard receives hashed labels and accepts only registered roster keys. Nicknames and roles are display and matching hints and never grant permissions.
+
+Thread-title matching is opt-in per character. For matching rosters, the daemon checks up to the last 4 MiB of the adjacent session index and considers up to 50,000 recent thread IDs. It retains only the latest exact allowlisted matches in memory. Matching rules are excluded from browser roster responses. Keep your local config and any private roster files outside version control.

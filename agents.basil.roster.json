@@ -1,0 +1,194 @@
+[
+  {
+    "id": "01",
+    "name": "Atlas",
+    "avatar": "basil-atlas.png",
+    "personality": "Curious and careful about evidence.",
+    "background": "Data Acquisition & Clinical Endpoints",
+    "role_tags": [
+      "A"
+    ],
+    "match_nicknames": [
+      "Agent 01",
+      "Agent 1",
+      "A"
+    ],
+    "match_roles": [
+      "agent_01",
+      "agent 01"
+    ],
+    "match_thread_titles": [
+      "01 — Atlas | Data Acquisition & Clinical Endpoints",
+      "01 — BASIL | Data Acquisition & Clinical Endpoints"
+    ],
+    "read_only": false
+  },
+  {
+    "id": "02",
+    "name": "Ada",
+    "avatar": "basil-ada.png",
+    "personality": "Precise, practical and systematic.",
+    "background": "Data Engineering & Preprocessing",
+    "role_tags": [
+      "B"
+    ],
+    "match_nicknames": [
+      "Agent 02",
+      "Agent 2",
+      "B"
+    ],
+    "match_roles": [
+      "agent_02",
+      "agent 02"
+    ],
+    "match_thread_titles": [
+      "02 — Ada | Data Engineering & Preprocessing",
+      "02 — BASIL | Data Engineering & Preprocessing"
+    ],
+    "read_only": false
+  },
+  {
+    "id": "03",
+    "name": "Max",
+    "avatar": "basil-max.png",
+    "personality": "Analytical and experimental.",
+    "background": "Machine Learning & Model Evaluation",
+    "role_tags": [
+      "C"
+    ],
+    "match_nicknames": [
+      "Agent 03",
+      "Agent 3",
+      "C"
+    ],
+    "match_roles": [
+      "agent_03",
+      "agent 03"
+    ],
+    "match_thread_titles": [
+      "03 — Max | Machine Learning & Model Evaluation",
+      "03 — BASIL | Machine Learning & Model Evaluation"
+    ],
+    "read_only": false
+  },
+  {
+    "id": "04",
+    "name": "Sentinel",
+    "avatar": "basil-sentinel.png",
+    "personality": "Organized and attentive to dependencies.",
+    "background": "Integration, Automation & Research Integrity",
+    "role_tags": [
+      "INTEGRATION"
+    ],
+    "match_nicknames": [
+      "Agent 04",
+      "Agent 4",
+      "INTEGRATION"
+    ],
+    "match_roles": [
+      "agent_04",
+      "agent 04"
+    ],
+    "match_thread_titles": [
+      "04 — Sentinel | Integration, Automation & Research Integrity",
+      "04 — BASIL | Integration, Automation & Research Integrity"
+    ],
+    "read_only": false
+  },
+  {
+    "id": "05",
+    "name": "Sage",
+    "avatar": "basil-sage.png",
+    "personality": "Skeptical, thoughtful and independent.",
+    "background": "Scientific & Statistical Review",
+    "role_tags": [
+      "SCIENTIFIC_REVIEW"
+    ],
+    "match_nicknames": [
+      "Agent 05",
+      "Agent 5",
+      "SCIENTIFIC_REVIEW"
+    ],
+    "match_roles": [
+      "agent_05",
+      "agent 05"
+    ],
+    "match_thread_titles": [
+      "05 — Sage | Scientific & Statistical Review",
+      "05 — BASIL | Scientific & Statistical Review"
+    ],
+    "read_only": false
+  },
+  {
+    "id": "06",
+    "name": "Athena",
+    "avatar": "basil-athena.png",
+    "personality": "Reflective and meticulous with sources.",
+    "background": "Literature Review & Dissertation Development",
+    "role_tags": [
+      "SCHOLARSHIP"
+    ],
+    "match_nicknames": [
+      "Agent 06",
+      "Agent 6",
+      "SCHOLARSHIP"
+    ],
+    "match_roles": [
+      "agent_06",
+      "agent 06"
+    ],
+    "match_thread_titles": [
+      "06 — Athena | Literature Review & Dissertation Development",
+      "06 — BASIL | Literature Review & Dissertation Development"
+    ],
+    "read_only": false
+  },
+  {
+    "id": "07",
+    "name": "Clara",
+    "avatar": "basil-clara.png",
+    "personality": "Structured and clear about approvals.",
+    "background": "Research Governance & Scientific Approvals",
+    "role_tags": [
+      "RESEARCH_GOVERNANCE"
+    ],
+    "match_nicknames": [
+      "Agent 07",
+      "Agent 7",
+      "RESEARCH_GOVERNANCE"
+    ],
+    "match_roles": [
+      "agent_07",
+      "agent 07"
+    ],
+    "match_thread_titles": [
+      "07 — Clara | Research Governance & Scientific Approvals",
+      "07 — BASIL | Research Governance & Scientific Approvals"
+    ],
+    "read_only": false
+  },
+  {
+    "id": "08",
+    "name": "Iris",
+    "avatar": "basil-iris.png",
+    "personality": "Observant and advisory.",
+    "background": "Biological Validation & Decision Support (Read-Only)",
+    "role_tags": [
+      "BIOLOGICAL_ADVISOR"
+    ],
+    "match_nicknames": [
+      "Agent 08",
+      "Agent 8",
+      "BIOLOGICAL_ADVISOR"
+    ],
+    "match_roles": [
+      "agent_08",
+      "agent 08"
+    ],
+    "match_thread_titles": [
+      "08 — Iris | Biology Advisor",
+      "BASIL | Bio-Advisor | Biological Validation & Decision Support (Read-Only)"
+    ],
+    "read_only": true
+  }
+]

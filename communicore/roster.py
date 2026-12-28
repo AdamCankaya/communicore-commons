@@ -38,6 +38,9 @@ def load(config: Config) -> list[dict]:
                 raise ValueError(f"roster entry {agent_id} is missing {field}")
         if not isinstance(item["role_tags"], list):
             raise ValueError(f"role_tags for {agent_id} must be an array")
+        for field in ("match_roles", "match_nicknames", "match_thread_titles"):
+            if field in item and (not isinstance(item[field], list) or any(not isinstance(value, str) or not value.strip() for value in item[field])):
+                raise ValueError(f"{field} for {agent_id} must be an array of non-empty strings")
         if "read_only" in item and not isinstance(item["read_only"], bool):
             raise ValueError(f"read_only for {agent_id} must be boolean")
         _, _, version = avatars.read(config, item)

@@ -7,7 +7,13 @@ The default origin is http://127.0.0.1:4747. Use the configured host and port ex
 | GET /api/health | Returns ok and service |
 | GET /api/config | Returns stale_timeout, history_cap and replay |
 | GET /api/diagnostics | Returns warnings as a string array |
+| GET /api/workspaces | All configured projects, including idle or missing roots |
+| POST /api/workspaces | Send {"path":"C:/Projects/Atlas","roster":"pavilion"}. Omit roster to inherit the default |
+| PUT /api/workspaces/{id} | Send {"roster":"classic"} to pin a roster or {"roster":""} to inherit |
+| DELETE /api/workspaces/{id} | Stop monitoring the root without deleting project files |
 | GET /api/roster | Persona array with avatar_version |
+| GET /api/roster/active | Current roster key in `active` and allowed keys in `choices`. Includes `custom` when started with custom files |
+| PUT /api/roster/active | Send `{"roster":"pavilion"}`, `{"roster":"classic"}` , `{"roster":"basil"}` or an available custom key. Returns the validated roster, then clients receive roster, workspaces and snapshot events. Changes affect inherited defaults in all tabs until restart. Unknown keys return 422 and leave the active roster unchanged |
 | PUT /api/roster/reload | Returns the new persona array or 422 with the previous roster retained |
 | GET /api/agents | Array of latest states with history arrays |
 | GET /api/events | Server-sent events, UTF-8 |
@@ -36,7 +42,9 @@ An invalid credential returns 401. Invalid origins or missing browser mutation h
 
 ## Event stream
 
-Open a same-origin EventSource. Listen for named `roster` and `snapshot` events containing arrays. Normal updates use the default message event with a single object.
+Open a same-origin EventSource. Listen for named `roster` and `snapshot` events containing arrays. Between these events the named **workspaces** event carries the same object returned by GET and successful writes to /api/workspaces. Its fields are projects, choices, default_roster and replay. Each project supplies an opaque id for updates, public label matching live.workspace, roster key, inherits, active count (thinking or tool), available flag and personas. Render each project separately and prefer avatar_sprite over avatar_url. Recompute counts from live states between snapshots. Invalid paths and unknown rosters return 422, duplicates and failed config writes return 409. Replay writes last only for this process.
+
+Normal updates use the default message event with a single object.
 
 ```text
 id: 19
@@ -45,4 +53,4 @@ data: {"agent_id":"01","runtime_id":"thread-17","workspace":"Atlas · 097c98c4d3
 
 ```
 
-The optional detail field carries a sanitized tool name. Comments keep idle connections open every 15 seconds. IDs are process-local. Reconnects always receive a fresh snapshot, even if Last-Event-ID is supplied. Replace the old snapshot before applying deltas.
+The optional agent_nickname and agent_role strings supply matching hints on ingest and live states. The optional detail field carries a sanitized tool name. Comments keep idle connections open every 15 seconds. IDs are process-local. Reconnects always receive a fresh snapshot, even if Last-Event-ID is supplied. Replace the old snapshot before applying deltas.

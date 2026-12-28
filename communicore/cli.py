@@ -1,6 +1,7 @@
 """Command line for source checkouts and editable installs."""
 import argparse
 import sys
+from dataclasses import replace
 from pathlib import Path
 
 from . import config, doctor, roster
@@ -14,6 +15,11 @@ def main():
     parser.add_argument("--config", type=Path, default=ROOT / "config.toml")
     parser.add_argument("--open", action="store_true", help="Open the dashboard after readiness")
     parser.add_argument("--no-build", action="store_true", help="Use an existing Angular build")
+    parser.add_argument(
+        "--roster",
+        choices=("classic", "pavilion", "basil"),
+        help="Use one of the included rosters for this command",
+    )
     args = parser.parse_args()
     path = args.config.resolve()
     try:
@@ -30,6 +36,13 @@ def main():
             else:
                 parser.error("Run communicore init first.")
         settings = config.load(path)
+        if args.roster:
+            roster_path = config.builtin_roster(args.roster, ROOT)
+            settings = replace(
+                settings,
+                roster=roster_path,
+                avatars=ROOT / "assets" / "avatars",
+            )
         people = roster.load(settings)
         print(f"Validated {len(people)} characters and {len(settings.workspaces)} project root(s).")
         if not demo:

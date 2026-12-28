@@ -10,6 +10,7 @@ from pathlib import Path
 from typing import Callable, Iterator
 
 from communicore.redaction import redact
+from .session_titles import SessionTitles, session_index_for
 
 
 def _now() -> str:
@@ -21,6 +22,29 @@ def _workspace(raw: dict) -> tuple[str, str]:
     digest = hashlib.sha256(os.path.normcase(value).encode("utf-8", "replace")).hexdigest()[:16]
     label = Path(value.rstrip("/\\")).name or "workspace"
     return f"{label} · {digest}", digest
+
+
+def workspace_label(path: str | Path) -> str:
+    """Return the same public workspace label used in telemetry events."""
+    return _workspace({"workspace": str(path)})[0]
+
+
+def _match_key(value) -> str:
+    return " ".join(str(value or "").strip().casefold().split())
+
+
+def _as_values(value) -> list[str]:
+    if isinstance(value, str):
+        return [value]
+    if isinstance(value, (list, tuple, set)):
+        return [str(item) for item in value if isinstance(item, (str, int, float))]
+    return []
+
+
+def _safe_metadata(value, redact_env: bool, redact_paths: bool) -> str:
+    if not isinstance(value, str):
+        return ""
+    return redact(value.strip(), redact_env=redact_env, redact_paths=redact_paths, max_chars=80)
 
 
 def replay(path: str | Path) -> Iterator[dict]:
@@ -44,6 +68,111 @@ class Engine:
         self._files: dict[Path, tuple[object, int]] = {}
         self._sessions: dict[Path, dict] = {}
         self._skip_partial: set[Path] = set()
+        self._projects: dict[Path, list[str]] = {}
+        self._personas: dict[Path, list[dict]] = {}
+        self._projects_configured = False
+        self._session_titles = SessionTitles()
+        self._runtime_index_paths: dict[str, str] = {}
+
+    def configure_projects(
+        self,
+        projects: dict[Path, list[str]],
+        personas: dict[Path, list[dict]] | None = None,
+    ) -> None:
+        """Set workspace-scoped roster IDs and persona matching metadata."""
+        normalized = {Path(root).expanduser().resolve(): list(ids) for root, ids in projects.items()}
+        self._projects = normalized
+        self._personas = {
+            Path(root).expanduser().resolve(): [item for item in items if isinstance(item, dict)]
+            for root, items in (personas or {}).items()
+        }
+        self._projects_configured = True
+        # Drop states for projects removed from monitoring and update allowed roots.
+        allowed = set(normalized)
+        self._states = {
+            key: state for key, state in self._states.items()
+            if any(state.get("_canonical_workspace") == str(root) for root in allowed)
+        }
+        active_by_scope: dict[str, set[str]] = {}
+        for (_, runtime), state in self._states.items():
+            if state.get("status") != "stale":
+                active_by_scope.setdefault(state.get("_scope", ""), set()).add(runtime)
+        for state in self._states.values():
+            project = Path(state.get("_canonical_workspace", ""))
+            ids = normalized.get(project, [])
+            if not ids or state.get("agent_id") in ids:
+                continue
+            preferred = self._preferred_agent(
+                state.get("agent_nickname", ""), state.get("agent_role", ""), project, ids,
+                state.get("runtime_id", ""), state.get("_session_index_path"),
+            )
+            state["agent_id"] = self.bindings.assign(
+                state.get("_scope", ""), state["runtime_id"], ids,
+                active_runtime_ids=active_by_scope.get(state.get("_scope", ""), set()),
+                preferred_agent_id=preferred,
+            )
+            state["ts"] = _now()
+            updated = {key: value for key, value in state.items()
+                       if not key.startswith("_") and key != "history"}
+            state["history"].append(dict(updated))
+            self.publish(dict(updated))
+
+    def _project_for(self, path: Path) -> Path | None:
+        roots = self._projects if self._projects_configured else {
+            Path(root).expanduser().resolve(): self.ids
+            for root in getattr(self.config, "workspaces", [])
+        }
+        matches = [root for root in roots if path == root or root in path.parents]
+        return max(matches, key=lambda item: len(item.parts)) if matches else None
+
+    def _preferred_agent(
+        self, nickname: str, role: str, project: Path, ids: list[str],
+        runtime_id: str = "", index_path: str | None = None,
+    ) -> str | None:
+        personas = {str(item.get("id")): item for item in self._personas.get(project, []) if item.get("id")}
+        indexed_title = None
+        if not nickname and runtime_id:
+            titles = {
+                title for agent_id in ids
+                for title in _as_values(personas.get(agent_id, {}).get("match_thread_titles"))
+            }
+            candidate_indexes = [Path(index_path)] if index_path else []
+            if not candidate_indexes:
+                candidate_indexes = [
+                    index for configured in getattr(self.config, "codex_paths", [])
+                    if (index := session_index_for(configured)) is not None
+                ]
+            for index in candidate_indexes:
+                indexed_title = self._session_titles.matching_title(index, runtime_id, titles)
+                if indexed_title:
+                    nickname = indexed_title
+                    break
+        if nickname:
+            key = _match_key(nickname)
+            matches = []
+            for agent_id in ids:
+                persona = personas.get(agent_id, {})
+                names = [persona.get("name"), *_as_values(persona.get("match_nicknames"))]
+                if indexed_title:
+                    names.extend(_as_values(persona.get("match_thread_titles")))
+                if key and key in {_match_key(value) for value in names if value}:
+                    matches.append(agent_id)
+            if len(matches) == 1:
+                return matches[0]
+        if role:
+            key = _match_key(role)
+            matches = []
+            for agent_id in ids:
+                persona = personas.get(agent_id, {})
+                roles = [
+                    *_as_values(persona.get("role_tags")),
+                    *_as_values(persona.get("match_roles")),
+                ]
+                if key and key in {_match_key(value) for value in roles}:
+                    matches.append(agent_id)
+            if len(matches) == 1:
+                return matches[0]
+        return None
 
     def _normalize(self, raw: dict, *, source_workspace: str | None = None) -> dict | None:
         if not isinstance(raw, dict):
@@ -53,17 +182,27 @@ class Engine:
                 or not all(c.isalnum() or c in "-_." for c in runtime) or redact(runtime) != runtime):
             return None
         raw_workspace = str(source_workspace or raw.get("workspace") or raw.get("cwd") or "")
-        allowed = [Path(p).expanduser().resolve() for p in getattr(self.config, "workspaces", [])]
-        if allowed:
-            candidate = Path(raw_workspace).expanduser()
-            try:
-                resolved = candidate.resolve()
-            except (OSError, RuntimeError):
+        candidate = Path(raw_workspace).expanduser()
+        try:
+            resolved = candidate.resolve()
+        except (OSError, RuntimeError):
+            return None
+        roots = self._projects if self._projects_configured else {
+            Path(p).expanduser().resolve(): self.ids for p in getattr(self.config, "workspaces", [])
+        }
+        if self._projects_configured and not roots:
+            return None
+        if roots:
+            project = self._project_for(resolved)
+            if not candidate.is_absolute() or project is None:
                 return None
-            matches = [root for root in allowed if resolved == root or root in resolved.parents]
-            if not candidate.is_absolute() or not matches:
+            raw_workspace = str(project)
+            ids = roots[project]
+            if not ids:
                 return None
-            raw_workspace = str(max(matches, key=lambda p: len(p.parts)))
+        else:
+            project = None
+            ids = self.ids
         canonical = raw_workspace
         label, scope = _workspace({**raw, "workspace": canonical})
         status = str(raw.get("status") or "thinking").lower()
@@ -77,7 +216,21 @@ class Engine:
             turns = 0
         active = {key[1] for key, state in self._states.items()
                   if state["_scope"] == scope and state["status"] != "stale"}
-        agent = self.bindings.assign(scope, runtime, self.ids, active_runtime_ids=active)
+        nickname = _safe_metadata(raw.get("agent_nickname") or raw.get("agentNickname"),
+                                  getattr(self.config, "redact_env", True),
+                                  getattr(self.config, "redact_paths", True))
+        role = _safe_metadata(raw.get("agent_role") or raw.get("agentRole"),
+                              getattr(self.config, "redact_env", True),
+                              getattr(self.config, "redact_paths", True))
+        index_path = self._runtime_index_paths.get(runtime)
+        preferred = self._preferred_agent(nickname, role, project, ids, runtime, index_path) if project else None
+        try:
+            agent = self.bindings.assign(
+                scope, runtime, ids, active_runtime_ids=active, preferred_agent_id=preferred
+            )
+        except TypeError:
+            # Keep lightweight third-party binding adapters compatible.
+            agent = self.bindings.assign(scope, runtime, ids, active_runtime_ids=active)
         for key, state in list(self._states.items()):
             if (key[0] == label and key[1] != runtime and state["status"] == "stale"
                     and state["agent_id"] == agent):
@@ -88,6 +241,10 @@ class Engine:
             stamp = None
         event = {"agent_id": agent, "runtime_id": runtime, "workspace": label, "status": status,
                  "current_task": task, "turn_count": turns, "ts": stamp.isoformat() if stamp else _now()}
+        if nickname:
+            event["agent_nickname"] = nickname
+        if role:
+            event["agent_role"] = role
         detail = raw.get("detail") or raw.get("tool_name") or raw.get("event") or ""
         detail = redact(detail, redact_env=getattr(self.config, "redact_env", True), redact_paths=getattr(self.config, "redact_paths", True), max_chars=400)
         if detail:
@@ -100,6 +257,10 @@ class Engine:
             return None
         key = (event["workspace"], event["runtime_id"])
         old = self._states.get(key)
+        if old:
+            for field in ("agent_nickname", "agent_role"):
+                if not event.get(field) and old.get(field):
+                    event[field] = old[field]
         if old and all(event.get(k) == old.get(k) for k in (*event, "detail")):
             old["_heartbeat"] = time.monotonic()
             return event
@@ -110,9 +271,31 @@ class Engine:
         state["history"] = history
         state["_heartbeat"] = time.monotonic()
         state["_scope"] = event["workspace"].rsplit(" · ", 1)[1]
+        state["_canonical_workspace"] = str(Path(event.get("workspace_path") or
+                                                   self._canonical_for_label(event["workspace"])))
+        runtime_index = self._runtime_index_paths.pop(event["runtime_id"], None)
+        if runtime_index:
+            state["_session_index_path"] = runtime_index
+        else:
+            indexes = [
+                index for configured in getattr(self.config, "codex_paths", [])
+                if (index := session_index_for(configured)) is not None
+            ]
+            if indexes:
+                state["_session_index_path"] = str(indexes[0])
         self._states[key] = state
         self.publish(dict(event))
         return dict(event)
+
+    def _canonical_for_label(self, label: str) -> Path:
+        for root in self._projects:
+            if workspace_label(root) == label:
+                return root
+        for root in getattr(self.config, "workspaces", []):
+            resolved = Path(root).expanduser().resolve()
+            if workspace_label(resolved) == label:
+                return resolved
+        return Path()
 
     def snapshot(self) -> list[dict]:
         return [{k: v for k, v in state.items() if not k.startswith("_")} | {"history": list(state["history"])}
@@ -253,6 +436,17 @@ class Engine:
                 cwd = roots[0]
             if cwd:
                 meta["cwd"] = str(cwd)
+            # Codex session_meta includes these for AgentControl-spawned
+            # subagents. Some rollout versions place them under source.thread_spawn.
+            source = payload.get("source")
+            spawn = source.get("subagent", {}).get("thread_spawn") if isinstance(source, dict) else None
+            if not isinstance(spawn, dict) and isinstance(source, dict):
+                spawn = source.get("thread_spawn")
+            spawn = spawn if isinstance(spawn, dict) else {}
+            nickname = payload.get("agent_nickname") or payload.get("agentNickname")
+            role = payload.get("agent_role") or payload.get("agentRole")
+            meta["agent_nickname"] = str(nickname or spawn.get("agent_nickname") or spawn.get("agentNickname") or "")
+            meta["agent_role"] = str(role or spawn.get("agent_role") or spawn.get("agentRole") or "")
             meta["turns"] = int(meta.get("turns", 0))
             return None
         if not meta.get("thread") or not meta.get("cwd"):
@@ -262,11 +456,10 @@ class Engine:
         if not location.is_absolute():
             return None
         cwd = location.resolve()
-        roots = [Path(item).expanduser().resolve() for item in getattr(self.config, "workspaces", [])]
-        matches = [root for root in roots if cwd == root or root in cwd.parents]
-        if not matches:
+        project = self._project_for(cwd)
+        if project is None:
             return None
-        root = max(matches, key=lambda item: len(item.parts))
+        root = project
         event_kind = payload.get("type") if kind in {"event_msg", "response_item"} else kind
         event_kind = str(event_kind or "")
         status, task, detail = None, "", ""
@@ -297,7 +490,12 @@ class Engine:
             task = "Processing tool result"
         else:
             return None
+        index_path = session_index_for(path)
+        if index_path:
+            self._runtime_index_paths[meta["thread"]] = str(index_path)
         return {"runtime_id": meta["thread"], "parent_thread_id": meta.get("parent"),
                 "_canonical_workspace": str(root), "workspace": str(root), "status": status,
                 "current_task": task, "turn_count": meta["turns"], "detail": detail,
+                "agent_nickname": meta.get("agent_nickname", ""),
+                "agent_role": meta.get("agent_role", ""),
                 "ts": record.get("timestamp") or _now()}

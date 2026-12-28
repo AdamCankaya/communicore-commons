@@ -37,6 +37,9 @@ test("dashboard landmarks and keyboard-accessible inspector", async ({
   );
   await page.route("**/api/agents", (route) => route.fulfill({ json: [] }));
   await page.route("**/api/events", (route) => route.abort());
+  await page.route("**/api/roster/active", route => route.fulfill({
+    json: { active: "classic", choices: ["classic", "pavilion"] },
+  }));
   await page.goto("/");
   await expect(page.getByRole("main")).toBeVisible();
   await expect(
