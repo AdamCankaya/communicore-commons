@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "communicore"
-version = "0.3a0.dev0"
+version = "0.3a0"
 license = "MIT"
 license-files = ["LICENSE"]
 requires-python = ">=3.13"

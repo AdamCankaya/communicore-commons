@@ -1,6 +1,6 @@
 # CommuniCore Commons
 
-**0.3-alpha-SNAPSHOT** · [Changelog](CHANGELOG.md) · [Roadmap](docs/onboarding-roadmap.md) · [MIT License](LICENSE)
+**0.3-alpha** · [Changelog](CHANGELOG.md) · [Roadmap](docs/onboarding-roadmap.md) · [MIT License](LICENSE)
 
 Watch your Codex threads work side by side on a local dashboard. Each card shows an agent represented by a character. Open it to see the task, turn count and recent redacted activity. A single Character Library groups characters by theme, and reusable teams help match recurring agents automatically.
 
@@ -10,7 +10,7 @@ Watch your Codex threads work side by side on a local dashboard. Each card shows
 
 ## 1. Download
 
-1. [Download the current source ZIP](https://github.com/AdamCankaya/communicore-commons/archive/refs/heads/main.zip) or select **Code → Download ZIP** on GitHub. To use a prebuilt dashboard, look for `CommuniCore-0.3-alpha.zip` under [Releases](https://github.com/AdamCankaya/communicore-commons/releases) when available.
+1. [Download the current source ZIP](https://github.com/AdamCankaya/communicore-commons/archive/refs/heads/main.zip) or select **Code → Download ZIP** on GitHub. For the prebuilt dashboard, [download CommuniCore-0.3-alpha.zip](https://github.com/AdamCankaya/communicore-commons/releases/download/v0.3-alpha/CommuniCore-0.3-alpha.zip).
 2. Extract the entire ZIP into a writable folder. Open the folder containing `Start-Demo.bat`, `Start-CommuniCore.bat` and `start.sh`. Keep the other files beside them.
 3. Install [Python 3.13 or newer](https://www.python.org/downloads/) with the Python launcher on Windows or `python3` and `venv` on macOS and Linux. **GitHub source ZIPs and clones also need [Node.js](https://nodejs.org/) 24.15+ within the 24.x line and npm** to build the dashboard. The prebuilt archive skips that build.
 
@@ -34,7 +34,7 @@ Watch your Codex threads work side by side on a local dashboard. Each card shows
 
 ## 3. Connect your agents
 
-This snapshot targets **IntelliJ IDEA with Codex**. Local Codex logs show conversation activity but can’t confirm which IntelliJ tabs are open. To match your sidebar exactly, use **Manage Agents → Selected agents** and check the conversations you want to see.
+CommuniCore targets **IntelliJ IDEA with Codex**. Local Codex logs show conversation activity but can’t confirm which IntelliJ tabs are open. To match your sidebar exactly, use **Manage Agents → Selected agents** and check the conversations you want to see.
 
 1. Double-click **Start-CommuniCore.bat** on Windows or run `sh start.sh` on macOS or Linux. The first live launch asks for Codex session folders, project folders and privacy settings. It saves these in `config.toml`. Character and avatar setup happens in the dashboard.
 2. For **Codex log/event folders**, accept the detected sessions folder if correct. The usual location is `%USERPROFILE%\.codex\sessions` on Windows or `~/.codex/sessions` on macOS and Linux. If you use a custom Codex home, enter its `sessions` folder. Leave **IntelliJ JSONL folders** blank unless you have compatible exports. Ordinary `idea.log` files are unsupported.
@@ -166,7 +166,7 @@ The host must be a loopback IP. Port accepts 1–65535. Timeout and history leng
 
 ### Legacy roster file compatibility
 
-Existing `[paths] roster` and `avatars` settings, named `[rosters.*]` profiles and `--roster` launch flags remain supported during the snapshot migration. Use the Character Library for new and edited profiles. Do not edit the generated user library while the daemon is writing it.
+Existing `[paths] roster` and `avatars` settings, named `[rosters.*]` profiles and `--roster` launch flags remain supported for compatibility. Use the Character Library for new and edited profiles. Do not edit the generated user library while the daemon is writing it.
 
 Legacy JSON remains useful as a source for migration. Each old character entry needs a stable string ID, name, avatar filename, personality, background and role tags. Optional `match_nicknames` and `match_thread_titles` are converted into aliases for the corresponding built-in team. The new library assigns theme-prefixed IDs so Classic 01 and BASIL 01 no longer collide.
 

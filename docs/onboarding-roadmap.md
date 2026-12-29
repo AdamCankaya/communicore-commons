@@ -1,6 +1,6 @@
 # CommuniCore Commons onboarding roadmap
 
-## 0.3-alpha-SNAPSHOT — Character library, teams and matching
+## 0.3-alpha — Character library, teams and matching
 
 The snapshot combines the existing Classic, Pavilion Crew and BASIL sets into one themed library. Recurring agents can be grouped into reusable teams. A project may use no team, one team, or several teams. Users can still assign an individual character manually.
 

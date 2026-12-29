@@ -1,10 +1,9 @@
 # CommuniCore Commons changelog
 
-## 0.3-alpha-SNAPSHOT (unreleased)
+## 0.3-alpha (2026-12-28)
 
 - Added status-driven portrait animations to live and demo cards, including one-time completion and error effects. Existing characters and custom portraits work without new artwork.
 - Added a locally saved Motion setting with System, Full, Subtle and Off options. System follows the operating system’s reduced-motion preference.
-
 - Combined Classic, Pavilion Crew and BASIL characters into a themed library with unique permanent IDs.
 - Added reusable built-in and custom teams, project team assignments and exact alias matching.
 - Added persistent custom characters, safe local portrait uploads and automatic library refresh.

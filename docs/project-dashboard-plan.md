@@ -1,4 +1,4 @@
-﻿# Project dashboard plan for 0.3-alpha-SNAPSHOT
+﻿# Project dashboard plan for 0.3-alpha
 
 1. Standardize visible labels, setup prompts, errors and instructions on Project. Retain existing API routes, config keys and database identities.
 2. Remove five status filters. Show one card per visible conversation with a character, redacted conversation name and activity. Display stale observations as idle and retain the underlying telemetry.
