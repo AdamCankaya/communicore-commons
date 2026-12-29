@@ -134,3 +134,22 @@ def test_teams_use_members_from_any_theme(tmp_path):
         for identifier, status in [("basil", 422), (custom["id"], 200)]:
             assert client.post(url, json={"action": "delete-team", "id": identifier},
                                headers=HEADERS).status_code == status
+
+
+def test_project_teams_persist_independently(tmp_path):
+    source, _, second = setup_projects(tmp_path)
+    with dashboard(source) as client:
+        data = dict(path=str(second), teams=["basil"])
+        result = client.post(URL, headers=HEADERS, json=data).json()["projects"]
+        first, added = result
+        assert added["teams"] == ["basil"]
+        for ids in [["classic", "pavilion"], [], ["basil", "classic"]]:
+            assignment = dict(action="assign", project=added["id"], teams=ids)
+            response = client.post("/api/library", headers=HEADERS, json=assignment)
+            assert response.json()["projects"][1]["teams"] == ids
+        assert client.post("/api/library", headers=HEADERS,
+                           json=dict(assignment, teams=["unknown"])).status_code == 422
+    with dashboard(source) as client:
+        projects = client.get(URL).json()["projects"]
+        assert projects[0]["teams"] == first["teams"]
+        assert projects[1]["teams"] == ["basil", "classic"]

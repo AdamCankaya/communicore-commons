@@ -40,13 +40,13 @@ export class RosterConfigService {
   workspaces(): Observable<WorkspacesPayload> {
     return this.http.get<WorkspacesPayload>("/api/workspaces");
   }
-  addWorkspace(path: string, roster: string): Observable<WorkspacesPayload> {
-    return this.http.post<WorkspacesPayload>("/api/workspaces", { path, roster }, {
+  addWorkspace(path: string, team: string): Observable<WorkspacesPayload> {
+    return this.http.post<WorkspacesPayload>("/api/workspaces", { path, teams: team ? [team] : [] }, {
       headers: { "X-CommuniCore": "1" },
     });
   }
-  setWorkspaceRoster(id: string, roster: string): Observable<WorkspacesPayload> {
-    return this.http.put<WorkspacesPayload>(`/api/workspaces/${encodeURIComponent(id)}`, { roster }, {
+  saveLibrary(data: Record<string, unknown>): Observable<WorkspacesPayload> {
+    return this.http.post<WorkspacesPayload>("/api/library", data, {
       headers: { "X-CommuniCore": "1" },
     });
   }

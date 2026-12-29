@@ -273,8 +273,10 @@ def create_app(config, directory: Path, demo=False):
     async def edit_library(request: Request):
         nonlocal stamp
         data = await body(request, limit=3 * 1024 * 1024)
-        if data.get("action") not in ("character", "team", "delete-team"):
+        if data.get("action") not in ("character", "team", "delete-team", "assign"):
             raise HTTPException(422, "Unknown library action.")
+        if data.get("action") == "assign":
+            find_root(data.get("project"))
         try:
             library.mutate(data, profiles)
         except (ValueError, TypeError, KeyError, AttributeError, OSError):
@@ -303,6 +305,12 @@ def create_app(config, directory: Path, demo=False):
     async def reload_people():
         return activate(active)
 
+    def assigned_teams(root):
+        ids = library.assigned(project_id(root))
+        if ids is not None:
+            return ids
+        return [overrides.get(root, active)] if root in overrides or active != "classic" else []
+
     def configure():
         teams = {root: profiles[overrides.get(root, active)][0] for root in config.workspaces}
         engine.configure_projects({root: [p["id"] for p in team] for root, team in teams.items()}, teams)
@@ -318,7 +326,7 @@ def create_app(config, directory: Path, demo=False):
             label = workspace_label(root)
             key = overrides.get(root, active)
             count = sum(s["workspace"] == label and s["status"] in ("thinking", "tool") for s in states)
-            projects.append(dict(id=project_id(root), label=label, roster=key, inherits=root not in overrides,
+            projects.append(dict(id=project_id(root), label=label, teams=assigned_teams(root), roster=key, inherits=root not in overrides,
                                  active=count, available=True if demo else root.is_dir(),
                                  personas=public_members(profiles[key][0])))
         return dict(projects=projects, library=catalog(),
@@ -398,6 +406,16 @@ def create_app(config, directory: Path, demo=False):
             raise HTTPException(422, "Enter an existing absolute local project directory.") from None
         if root in config.workspaces:
             raise HTTPException(409, "Project already monitored.")
+        if "teams" in data:
+            team_ids = data["teams"]
+            available = {t["id"] for t in library.teams(profiles)}
+            if not isinstance(team_ids, list) or any(not isinstance(t, str) or t not in available
+                                                     for t in team_ids) or len(team_ids) != len(set(team_ids)):
+                raise HTTPException(422, "Choose valid teams.")
+            try:
+                library.mutate(dict(action="assign", project=project_id(root), teams=team_ids), profiles)
+            except (OSError, ValueError):
+                raise HTTPException(409, "Cannot save team preferences.") from None
         return update_project([*config.workspaces, root], root, data.get("roster", ""))
 
     @app.put("/api/workspaces/{identifier}")

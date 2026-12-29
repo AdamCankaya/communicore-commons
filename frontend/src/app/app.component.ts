@@ -14,7 +14,7 @@ import {
   AgentStreamService,
   RosterConfigService,
 } from "./services";
-import { Live, Persona, Project, WorkspacesPayload } from "./models";
+import { Live, Persona, Project, WorkspacesPayload, statusLabel } from "./models";
 import { AgentVisibilityComponent, AgentVisibilityService } from "./agent-visibility";
 import { RosterPicker } from "./roster-picker";
 
@@ -115,10 +115,10 @@ import { RosterPicker } from "./roster-picker";
           <label>Project folder path
             <input #projectPath type="text" required placeholder="C:\Projects\MyProject" aria-describedby="project-help" />
           </label>
-          <label>Starting roster
-            <select #projectRoster aria-label="Starting roster for new project">
-              <option value="">Use session default</option>
-              @for (choice of workspaceChoices(); track choice) { <option [value]="choice">{{ rosterName(choice) }}</option> }
+          <label>Assign team (optional)
+            <select aria-label="Team for new project">
+              <option value="">No team</option>
+              @for (team of library().teams; track team.id) { <option [value]="team.id">{{ team.name }}</option> }
             </select>
           </label>
           <button type="submit" [disabled]="projectBusy()">Add project</button>
@@ -128,12 +128,22 @@ import { RosterPicker } from "./roster-picker";
           @for (project of projects(); track project.id) {
             <div class="project-row">
               <button class="project-focus" [title]="project.label" (click)="selectProject(project)" [attr.aria-label]="'Show ' + projectName(project.label) + ' project'">
-                <b>{{ projectName(project.label) }}</b><span>{{ project.active }} active · {{ project.available ? "watching" : "unavailable" }}</span>
+                <b>{{ projectName(project.label) }}</b><span>{{ project.detected }} detected &middot; {{ project.matched }} matched &middot; {{ project.active }} active · {{ project.available ? "watching" : "unavailable" }}</span>
               </button>
-              <label [attr.for]="'project-roster-' + project.id">Roster</label>
-              <select [id]="'project-roster-' + project.id" [attr.aria-label]="'Roster for ' + projectName(project.label)" [value]="project.inherits ? '' : project.roster" (change)="chooseProjectRoster(project, $any($event.target).value)">
-                <option value="">Use session default ({{ rosterName(workspacePayload()?.default_roster ?? "classic") }})</option>
-                @for (choice of workspaceChoices(); track choice) { <option [value]="choice">{{ rosterName(choice) }}</option> }
+              <div class="team-chips">
+                @for (team of library().teams; track team.id) {
+                  @if (project.teams?.includes(team.id)) {
+                    <button type="button" [disabled]="projectBusy()" (click)="toggleTeam(project, team.id)"
+                      [attr.aria-label]="'Remove ' + team.name + ' from ' + projectName(project.label)">{{ team.name }} &#215;</button>
+                  }
+                }
+              </div>
+              <select [attr.aria-label]="'Add team to ' + projectName(project.label)" [disabled]="projectBusy()"
+                (change)="toggleTeam(project, $any($event.target).value); $any($event.target).value = ''">
+                <option value="">+ Add team</option>
+                @for (team of library().teams; track team.id) {
+                  @if (!project.teams?.includes(team.id)) { <option [value]="team.id">{{ team.name }}</option> }
+                }
               </select>
               <button class="remove-project" (click)="removeProject(project)" [disabled]="projectBusy()" [attr.aria-label]="'Stop monitoring ' + projectName(project.label)">Remove</button>
             </div>
@@ -215,7 +225,7 @@ import { RosterPicker } from "./roster-picker";
                       @case ("tool") { <path d="M5 4L1 8l4 4m6-8 4 4-4 4M9 2 7 14"/> }
                       @default { <circle cx="8" cy="8" r="4"/> }
                     }</svg></span
-                >{{ displayStatus(entry.live) }}</span
+                >{{ statusLabel(displayStatus(entry.live)) }}</span
               ><span class="task">{{
                 displayStatus(entry.live) === "idle" ? "Waiting for activity" : entry.live?.current_task || "Waiting for the next turn"
               }}</span
@@ -299,7 +309,7 @@ import { RosterPicker } from "./roster-picker";
           <div class="eyebrow">CURRENT PRESENCE</div>
           <div class="runtime-grid">
             @if (item.live?.thread_title) { <span>CONVERSATION</span><b>{{ item.live?.thread_title }}</b> }
-            <span>STATUS</span><b>{{ displayStatus(item.live) }}</b
+            <span>STATUS</span><b>{{ statusLabel(displayStatus(item.live)) }}</b
             ><span>PROJECT</span
             ><b [attr.title]="item.workspace">{{ item.workspace ? projectName(item.workspace) : "Available" }}</b
             ><span>THREAD</span
@@ -341,7 +351,7 @@ import { RosterPicker } from "./roster-picker";
               <span class="event-dot" aria-hidden="true"></span
               ><span class="mono event-time">{{ e.ts | date: "HH:mm:ss" }}</span
               ><span class="event-summary">{{
-                e.detail || e.current_task || e.summary || e.tool || e.status
+                e.detail || e.current_task || e.summary || e.tool || statusLabel(e.status ?? "")
               }}</span>
             </div>
           } @empty {
@@ -359,6 +369,7 @@ import { RosterPicker } from "./roster-picker";
   `,
 })
 export class AppComponent implements OnInit {
+  readonly statusLabel = statusLabel;
   readonly store = inject(AgentStoreService);
   readonly stream = inject(AgentStreamService);
   private api = inject(RosterConfigService);
@@ -374,15 +385,17 @@ export class AppComponent implements OnInit {
   readonly showConnectHelp = signal(false);
   readonly projects = computed(() => {
     const live = Object.values(this.store.live());
-    return (this.workspacePayload()?.projects ?? []).map(project => ({
-      ...project,
-      active: live.filter(a => a.workspace === project.label && this.visibility.visible(a, project) && ["thinking", "tool"].includes(a.status)).length,
-    }));
+    return (this.workspacePayload()?.projects ?? []).map(project => {
+      const agents = live.filter(a => a.workspace === project.label && this.visibility.visible(a, project));
+      const ids = new Set(project.personas.map(p => p.id));
+      return { ...project, detected: agents.length, matched: agents.filter(a => ids.has(a.agent_id)).length,
+        active: agents.filter(a => ["thinking", "tool"].includes(a.status)).length };
+    });
   });
   activeFor(label: string): number {
     return this.projects().find(p => p.label === label)?.active ?? 0;
   }
-  readonly workspaceChoices = computed(() => this.workspacePayload()?.choices ?? ["classic", "pavilion", "basil"]);
+  readonly library = computed(() => this.workspacePayload()?.library ?? {characters: [], teams: []});
   readonly totalProjectActivity = computed(() => this.projects().reduce((sum, p) => sum + p.active, 0));
   readonly drawer = signal<{ persona: Persona; live?: Live; workspace?: string } | null>(null);
   readonly drawerView = computed(() => {
@@ -442,7 +455,7 @@ export class AppComponent implements OnInit {
       this.announcementTimer = setTimeout(
         () =>
           this.announcement.set(
-            `${(this.projects().find(p => p.label === a.workspace)?.personas ?? this.store.personas()).find((p) => p.id === a.agent_id)?.name ?? "A character"} is ${this.displayStatus(a)}. ${a.status === "stale" ? "" : a.current_task}`,
+            `${(this.projects().find(p => p.label === a.workspace)?.personas ?? this.store.personas()).find((p) => p.id === a.agent_id)?.name ?? "A character"} is ${statusLabel(this.displayStatus(a))}. ${a.status === "stale" ? "" : a.current_task}`,
           ),
         350,
       );
@@ -460,9 +473,6 @@ export class AppComponent implements OnInit {
   }
   workspaceNames(): string[] {
     return this.projects().map(p => p.label).sort();
-  }
-  rosterName(id: string): string {
-    return ({ classic: "Classic", pavilion: "Pavilion Crew", basil: "BASIL", custom: "Custom" } as Record<string, string>)[id] ?? id;
   }
   displayStatus(agent?: Live): string {
     return !agent || agent.status === "stale" ? "idle" : agent.status;
@@ -525,19 +535,27 @@ export class AppComponent implements OnInit {
     event.preventDefault();
     const form = event.currentTarget as HTMLFormElement;
     const path = (form.querySelector('input[type="text"]') as HTMLInputElement).value.trim();
-    const roster = (form.querySelector("select") as HTMLSelectElement).value;
+    const team = (form.querySelector("select") as HTMLSelectElement).value;
     if (!path || this.projectBusy()) return;
     this.projectBusy.set(true); this.projectError.set("");
-    this.api.addWorkspace(path, roster).subscribe({
+    this.api.addWorkspace(path, team).subscribe({
       next: payload => { this.workspacePayload.set(payload); this.projectBusy.set(false); form.reset(); this.projectMessage.set("Project added."); },
       error: () => { this.projectBusy.set(false); this.projectError.set("Could not add this project. Confirm the folder exists and is accessible."); },
     });
   }
-  chooseProjectRoster(project: Project, roster: string): void {
+  toggleTeam(project: Project, id: string): void {
+    if (!id || this.projectBusy()) return;
+    const current = project.teams ?? [];
+    const teams = current.includes(id) ? current.filter(key => key !== id) : [...current, id];
+    this.projectBusy.set(true);
     this.projectError.set("");
-    this.api.setWorkspaceRoster(project.id, roster).subscribe({
-      next: payload => { this.workspacePayload.set(payload); this.projectMessage.set(this.projectName(project.label) + " roster preference saved."); },
-      error: () => this.projectError.set("Could not save this project's roster preference."),
+    this.api.saveLibrary({ action: "assign", project: project.id, teams }).subscribe({
+      next: payload => {
+        this.workspacePayload.set(payload);
+        this.projectBusy.set(false);
+        this.projectMessage.set(this.projectName(project.label) + " teams updated.");
+      },
+      error: () => { this.projectBusy.set(false); this.projectError.set("Could not update this project's teams."); },
     });
   }
   removeProject(project: Project): void {
