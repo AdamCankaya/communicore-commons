@@ -16,7 +16,7 @@ def test_quoted_secrets_and_environment():
 
 def test_wizard_success(tmp_path, monkeypatch):
     answers = iter([str(tmp_path / "logs"), "", str(tmp_path), "", "", "", "",
-                    str(ROOT / "agents.roster.json"), str(ROOT / "assets/avatars"), "", "false"])
+                    "", "false"])
     monkeypatch.setattr("builtins.input", lambda prompt: next(answers))
     settings = config.init(tmp_path / "config.toml")
     assert settings.workspaces == [tmp_path]

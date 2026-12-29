@@ -3,7 +3,9 @@ import asyncio
 import hashlib
 import json
 import secrets
-from contextlib import asynccontextmanager, suppress
+import shutil
+import sqlite3
+from contextlib import asynccontextmanager, closing, suppress
 from datetime import UTC, datetime
 from dataclasses import replace
 from pathlib import Path
@@ -191,7 +193,10 @@ def create_app(config, directory: Path, demo=False):
 
     @asynccontextmanager
     async def lifespan(app):
-        nonlocal engine
+        nonlocal engine, stamp
+        if not demo:
+            migrate_library()
+            stamp = source_stamp()
         bindings = Bindings(":memory:" if demo else directory / "bindings.sqlite")
         engine = Engine(config, bindings, [p["id"] for p in people], publish)
         configure()
@@ -314,6 +319,27 @@ def create_app(config, directory: Path, demo=False):
     @app.put("/api/roster/reload")
     async def reload_people():
         return activate(active)
+
+    def migrate_library():
+        """Snapshot both legacy sources before opening or migrating the bindings DB."""
+        database = directory / "bindings.sqlite"
+        if not library.path.exists():
+            if database.is_file():
+                backup = database.with_name(database.name + ".pre-library")
+                if not backup.exists():
+                    with closing(sqlite3.connect(database)) as source, closing(sqlite3.connect(backup)) as dest:
+                        source.backup(dest)
+            if config.source.is_file():
+                backup = config.source.with_name(config.source.name + ".pre-library")
+                if not backup.exists():
+                    shutil.copy2(config.source, backup)
+        initial = {}
+        for root in config.workspaces:
+            if library.assigned(project_id(root)) is None:
+                key = overrides.get(root, active)
+                initial[project_id(root)] = [key] if root in overrides or key != "classic" or database.exists() else []
+        if initial or not library.path.exists():
+            library.mutate({"action": "initialize", "projects": initial}, profiles)
 
     def assigned_teams(root):
         ids = library.assigned(project_id(root))

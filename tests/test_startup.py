@@ -22,9 +22,11 @@ def test_wizard_resolves_builtin_rosters_and_assets_for_custom_config_dir(
     tmp_path, monkeypatch, choice, filename
 ):
     answers = iter(["", "", str(tmp_path), "127.0.0.1", "4751", "90", "40",
-                    choice, str(ROOT / "assets" / "avatars"), "true", "true"])
+                    "true", "true"])
     monkeypatch.setattr("builtins.input", lambda _prompt: next(answers))
     config_path = tmp_path / "nested" / "config.toml"
+    config_path.parent.mkdir()
+    config_path.write_text(f"[paths]\nroster = '{ROOT / filename}'\n", encoding="utf8")
     loaded = config.init(config_path)
     assert loaded.roster == ROOT / filename
     assert loaded.avatars == ROOT / "assets" / "avatars"
@@ -34,9 +36,12 @@ def test_wizard_resolves_builtin_rosters_and_assets_for_custom_config_dir(
 
 def test_wizard_keeps_custom_relative_roster_relative_to_config(tmp_path, monkeypatch):
     answers = iter(["", "", str(tmp_path), "127.0.0.1", "4747", "120", "100",
-                    "custom.json", "assets", "true", "true"])
+                    "true", "true"])
     monkeypatch.setattr("builtins.input", lambda _prompt: next(answers))
-    loaded = config.init(tmp_path / "settings" / "config.toml")
+    source = tmp_path / "settings" / "config.toml"
+    source.parent.mkdir()
+    source.write_text("[paths]\nroster = 'custom.json'\navatars = 'assets'\n", encoding="utf8")
+    loaded = config.init(source)
     assert loaded.roster == tmp_path / "settings" / "custom.json"
     assert loaded.avatars == tmp_path / "settings" / "assets"
 

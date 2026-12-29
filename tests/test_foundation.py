@@ -1,5 +1,6 @@
 from pathlib import Path
 import json
+import tomllib
 import pytest
 
 from communicore import avatars, bindings, config, doctor, roster
@@ -149,3 +150,36 @@ def test_manual_character_is_protected_during_startup_and_title_refresh(tmp_path
         db.rebind("one", "thread", "03", active_runtime_ids=set(), automatic=True)
     assert db.assign("one", "worker", ["01", "03"]) == "03"
     db.close()
+
+
+def test_first_run_uses_library_defaults_without_roster_prompts(tmp_path, monkeypatch):
+    path = tmp_path / "config.toml"
+    values = iter(["", "", str(tmp_path), "", "", "", "", "", ""])
+    prompts = []
+
+    def answer(prompt):
+        prompts.append(prompt)
+        return next(values)
+
+    monkeypatch.setattr("builtins.input", answer)
+    cfg = config.init(path)
+    assert cfg.roster == (ROOT / "agents.roster.json").resolve()
+    assert cfg.avatars == (ROOT / "assets" / "avatars").resolve()
+    assert len(prompts) == 9
+    assert not any("roster json" in prompt.lower() or "avatar" in prompt.lower() for prompt in prompts)
+
+
+def test_first_run_preserves_existing_custom_library_paths_and_team_settings(tmp_path, monkeypatch):
+    path = tmp_path / "config.toml"
+    path.write_text(
+        '[paths]\nroster = "imports/characters.json"\navatars = "imports/portraits"\n'
+        'workspaces = []\n[workspace_rosters]\n"project" = "basil"\n',
+        encoding="utf-8",
+    )
+    values = iter(["", "", "", "", "", "", "", "", ""])
+    monkeypatch.setattr("builtins.input", lambda _prompt: next(values))
+    cfg = config.init(path)
+    assert cfg.roster == (tmp_path / "imports" / "characters.json").resolve()
+    assert cfg.avatars == (tmp_path / "imports" / "portraits").resolve()
+    saved = tomllib.loads(path.read_text(encoding="utf-8"))
+    assert saved["workspace_rosters"] == {"project": "basil"}

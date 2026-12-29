@@ -155,3 +155,28 @@ def test_project_teams_persist_independently(tmp_path):
         projects = client.get(URL).json()["projects"]
         assert projects[0]["teams"] == first["teams"]
         assert projects[1]["teams"] == ["basil", "classic"]
+
+
+def test_upgrade_preserves_manual_character_and_files(tmp_path):
+    from communicore.bindings import Bindings
+    from communicore.telemetry.engine import workspace_label
+    source, first, _ = setup_projects(tmp_path)
+    with source.open("a", encoding="utf-8") as stream:
+        stream.write('\n[workspace_rosters]\n"first" = "pavilion"\n')
+    before = source.read_bytes()
+    db = Bindings(tmp_path / "bindings.sqlite")
+    scope = workspace_label(first).split(" ")[-1]
+    db.assign(scope, "manual", ["03"])
+    db.rebind(scope, "manual", "03", active_runtime_ids=set())
+    db.close()
+    for _ in range(2):
+        with dashboard(source) as client:
+            project, = client.get(URL).json()["projects"]
+            assert project["teams"] == ["pavilion"]
+            auth = {"Authorization": "Bearer " + (tmp_path / ".ingest-token").read_text()}
+            data = dict(runtime_id="manual", workspace=str(first), status="tool", agent_nickname="Atlas")
+            assert client.post("/api/ingest", json=data, headers=auth).json()["agent_id"] == "pavilion-03"
+    assert (tmp_path / "config.toml.pre-library").read_bytes() == before == source.read_bytes()
+    original = Bindings(tmp_path / "bindings.sqlite.pre-library")
+    assert original.current(scope, "manual") == "03"
+    original.close()

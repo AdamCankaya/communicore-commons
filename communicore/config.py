@@ -1,4 +1,4 @@
-"""TOML configuration loading and first-run setup."""
+﻿"""TOML configuration loading and first-run setup."""
 from __future__ import annotations
 
 from dataclasses import dataclass
@@ -114,24 +114,22 @@ def init(path: Path) -> Config:
     port_value = ask("Port", "4747")
     timeout_value = ask("Stale timeout seconds", "120")
     history_value = ask("Redacted history cap", "100")
-    roster_choice = ask("Roster JSON (classic, pavilion, basil, or custom path)", "classic")
-    builtin_key = roster_choice.casefold()
-    if builtin_key in {"classic", "pavilion", "basil"}:
-        roster_path = builtin_roster(builtin_key, builtin_root)
-        avatars_path = builtin_root / "assets" / "avatars"
-        roster_default = str(roster_path)
-        avatar_default = str(avatars_path)
-    else:
-        roster_path = Path(roster_choice).expanduser()
-        if not roster_path.is_absolute():
-            roster_path = path.parent / roster_path
-        roster_default = str(roster_path.resolve())
-        avatar_default = str(path.parent / "assets" / "avatars")
-    if builtin_key in {"classic", "pavilion", "basil"}:
-        roster_value = str(roster_path)
-    else:
-        roster_value = str(roster_path.resolve())
-    avatars_value = ask("Avatars directory", avatar_default)
+    roster_path = builtin_roster("classic", builtin_root)
+    avatars_path = builtin_root / "assets" / "avatars"
+    roster_value = str(roster_path)
+    avatars_value = str(avatars_path)
+    if path.is_file():
+        try:
+            previous = tomlkit.parse(path.read_text(encoding="utf-8"))
+            previous_paths = previous.get("paths", {})
+            if hasattr(previous_paths, "get"):
+                # Keep existing user imports when setup is rerun.
+                if isinstance(previous_paths.get("roster"), str):
+                    roster_value = previous_paths["roster"]
+                if isinstance(previous_paths.get("avatars"), str):
+                    avatars_value = previous_paths["avatars"]
+        except (OSError, tomlkit.exceptions.ParseError):
+            pass
     redact_paths_value = ask("Redact local paths? (true/false)", "true").lower()
     redact_env_value = ask("Redact environment values? (true/false)", "true").lower()
     quoted = lambda value: json.dumps(value, ensure_ascii=False)
