@@ -37,6 +37,8 @@ def test_projects_live(tmp_path):
         assert a["inherits"] and not b["inherits"]
         assert a["active"] == b["active"] == 0
         assert a["personas"][0]["name"] == "Mira Sol"
+        assert len(b["personas"]) == 24
+        b["personas"] = [p for p in b["personas"] if p["theme"] == "Pavilion Crew"]
         assert b["personas"][0]["name"] == "Skipper"
         assert client.get(b["personas"][0]["avatar_sprite"]).status_code == 200
         assert len({client.get(p["personas"][0]["avatar_url"]).headers["etag"] for p in [a, b]}) == 2
@@ -45,7 +47,7 @@ def test_projects_live(tmp_path):
         for path in (first, second):
             event = dict(workspace=str(path), runtime_id="same", status="thinking", agent_role="track_worker")
             state = client.post("/api/ingest", json=event, headers=auth).json()
-            assert state["agent_id"] == "08"
+            assert state["agent_id"].startswith("overflow-")  # role alone cannot identify an agent
         assert [p["active"] for p in client.get(URL).json()["projects"]] == [1, 1]
         assert client.delete(URL + "/" + a["id"], headers=HEADERS).is_success
         assert [s["workspace"] for s in client.get("/api/agents").json()] == [b["label"]]
@@ -83,15 +85,15 @@ def test_bundled_named_threads_and_private_rules(tmp_path):
                              + "\n" for p in people), encoding="utf-8")
     with dashboard(source) as client:
         project, = client.get(URL).json()["projects"]
-        assert [p["name"] for p in project["personas"]] == [
+        assert [p["name"] for p in project["personas"] if p["theme"] == "BASIL"] == [
             "Atlas", "Ada", "Max", "Sentinel", "Sage", "Athena", "Clara", "Iris"
         ]
         assert all("read_only" not in persona for persona in project["personas"])
         assert "match_thread_titles" not in str(project)
         token = (tmp_path / ".ingest-token").read_text()
-        for p in reversed(project["personas"]):
+        for p in reversed([member for member in project["personas"] if member["theme"] == "BASIL"]):
             assert client.get(p["avatar_url"]).headers["content-type"] == "image/png"
-            event = dict(workspace=str(first), runtime_id="thread-" + p["id"], status="thinking")
+            event = dict(workspace=str(first), runtime_id="thread-" + p["id"].split("-")[-1], status="thinking")
             result = client.post("/api/ingest", json=event, headers={"Authorization": "Bearer " + token})
             assert result.json()["agent_id"] == p["id"]
 

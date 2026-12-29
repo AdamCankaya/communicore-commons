@@ -121,6 +121,20 @@ class Engine:
             for root, items in (personas or {}).items()
         }
         self._projects_configured = True
+        for project, items in self._personas.items():
+            if not any("theme" in item for item in items):
+                continue
+            legacy: dict[str, str] = {}
+            collisions: set[str] = set()
+            for item in items:
+                old_id, new_id = item.get("legacy_id"), item.get("id")
+                if isinstance(old_id, str) and isinstance(new_id, str):
+                    if old_id in legacy and legacy[old_id] != new_id:
+                        collisions.add(old_id)
+                    legacy[old_id] = new_id
+            for old_id in collisions:
+                legacy.pop(old_id, None)
+            self.bindings.migrate(workspace_label(project).rsplit(" · ", 1)[-1], legacy, set(normalized[project]))
         # Drop states for projects removed from monitoring and update allowed roots.
         allowed = set(normalized)
         self._states = {
@@ -131,20 +145,35 @@ class Engine:
         for (_, runtime), state in self._states.items():
             if state.get("status") != "stale" or not state.get("is_subagent"):
                 active_by_scope.setdefault(state.get("_scope", ""), set()).add(runtime)
-        for state in self._states.values():
+        for state in list(self._states.values()):
             project = Path(state.get("_canonical_workspace", ""))
             ids = normalized.get(project, [])
-            if not ids or state.get("agent_id") in ids:
+            if not ids:
                 continue
-            preferred = self._preferred_agent(
-                state.get("agent_nickname", ""), state.get("agent_role", ""), project, ids,
-                state.get("runtime_id", ""), state.get("_session_index_path"),
-            )
-            state["agent_id"] = self.bindings.assign(
-                state.get("_scope", ""), state["runtime_id"], ids,
-                active_runtime_ids=active_by_scope.get(state.get("_scope", ""), set()),
-                preferred_agent_id=preferred,
-            )
+            library_mode = any("theme" in item for item in self._personas.get(project, []))
+            manual = self.bindings.is_manual(state.get("_scope", ""), state["runtime_id"])
+            saved = self.bindings.current(state.get("_scope", ""), state["runtime_id"])
+            if saved:
+                state["agent_id"] = saved
+            if library_mode and manual and state.get("agent_id") in ids:
+                continue
+            if library_mode:
+                if saved in ids:
+                    continue
+                self.reset_binding(state["workspace"], state["runtime_id"])
+                continue
+            elif state.get("agent_id") not in ids:
+                preferred = self._preferred_agent(
+                    state.get("agent_nickname", ""), state.get("agent_role", ""), project, ids,
+                    state.get("runtime_id", ""), state.get("_session_index_path"), state.get("thread_title"),
+                )
+                state["agent_id"] = self.bindings.assign(
+                    state.get("_scope", ""), state["runtime_id"], ids,
+                    active_runtime_ids=active_by_scope.get(state.get("_scope", ""), set()),
+                    preferred_agent_id=preferred,
+                )
+            else:
+                continue
             state["ts"] = _now()
             updated = {key: value for key, value in state.items()
                        if not key.startswith("_") and key != "history"}
@@ -162,9 +191,11 @@ class Engine:
 
     def _preferred_agent(
         self, nickname: str, role: str, project: Path, ids: list[str],
-        runtime_id: str = "", index_path: str | None = None,
+        runtime_id: str = "", index_path: str | None = None, thread_title: str | None = None,
     ) -> str | None:
         personas = {str(item.get("id")): item for item in self._personas.get(project, []) if item.get("id")}
+        if any("theme" in item for item in personas.values()):
+            return self._library_target(nickname, project, ids, runtime_id, index_path, thread_title)[0]
         indexed_title = None
         if not nickname and runtime_id:
             titles = {
@@ -210,6 +241,50 @@ class Engine:
             if len(matches) == 1:
                 return matches[0]
         return None
+
+    def _library_target(
+        self, nickname: str, project: Path, ids: list[str], runtime_id: str = "",
+        index_path: str | None = None, thread_title: str | None = None,
+    ) -> tuple[str | None, bool]:
+        personas = {str(item["id"]): item for item in self._personas.get(project, [])
+                    if item.get("id") in ids}
+        labels = [nickname, thread_title]
+        candidate_titles = {
+            value
+            for persona in personas.values()
+            for value in [persona.get("name"), *_as_values(persona.get("team_aliases"))]
+            if isinstance(value, str) and value
+        }
+        if runtime_id:
+            candidate_indexes = [Path(index_path)] if index_path else []
+            if not candidate_indexes:
+                candidate_indexes = [
+                    index for configured in getattr(self.config, "codex_paths", [])
+                    if (index := session_index_for(configured)) is not None
+                ]
+            for index in candidate_indexes:
+                title = self._session_titles.matching_title(index, runtime_id, candidate_titles)
+                if title:
+                    labels.append(title)
+                    break
+        keys = {_match_key(value) for value in labels if _match_key(value)}
+        if not keys:
+            return None, False
+        team_matches = {
+            agent_id for agent_id, persona in personas.items()
+            if keys & {_match_key(value) for value in _as_values(persona.get("team_aliases"))}
+        }
+        if len(team_matches) == 1:
+            return next(iter(team_matches)), False
+        if len(team_matches) > 1:
+            return None, True
+        named_matches = {
+            agent_id for agent_id, persona in personas.items()
+            if _match_key(persona.get("name")) in keys
+        }
+        if len(named_matches) == 1:
+            return next(iter(named_matches)), False
+        return None, len(named_matches) > 1
 
     def _normalize(self, raw: dict, *, source_workspace: str | None = None) -> dict | None:
         if not isinstance(raw, dict):
@@ -263,11 +338,29 @@ class Engine:
         role = _safe_metadata(raw.get("agent_role") or raw.get("agentRole"),
                               getattr(self.config, "redact_env", True),
                               getattr(self.config, "redact_paths", True))
+        raw_title = raw.get("thread_title")
+        thread_title = (
+            redact(" ".join(raw_title.split()), max_chars=100)
+            if isinstance(raw_title, str) else None
+        )
         index_path = self._runtime_index_paths.get(runtime)
-        preferred = self._preferred_agent(nickname, role, project, ids, runtime, index_path) if project else None
+        library_mode = project is not None and any(
+            "theme" in persona for persona in self._personas.get(project, [])
+        )
+        ambiguous = False
+        if library_mode:
+            preferred, ambiguous = self._library_target(
+                nickname, project, ids, runtime, index_path, thread_title,
+            )
+            holder = self.bindings.holder(scope, preferred) if preferred else None
+            if holder and holder != runtime and (holder in active or self.bindings.is_manual(scope, holder)):
+                ambiguous = True
+        else:
+            preferred = self._preferred_agent(nickname, role, project, ids, runtime, index_path) if project else None
         try:
             agent = self.bindings.assign(
-                scope, runtime, ids, active_runtime_ids=active, preferred_agent_id=preferred
+                scope, runtime, ids, active_runtime_ids=active, preferred_agent_id=preferred,
+                force_generic=library_mode and (ambiguous or not preferred)
             )
         except TypeError:
             # Keep lightweight third-party binding adapters compatible.
@@ -290,7 +383,9 @@ class Engine:
         if isinstance(raw.get("ide_open"), bool):
             event["ide_open"] = raw["ide_open"]
         if isinstance(raw.get("thread_title"), str):
-            event["thread_title"] = redact(" ".join(raw["thread_title"].split()), max_chars=100)
+            event["thread_title"] = thread_title
+        if ambiguous and agent not in ids:
+            event["ambiguous"] = True
         permission = raw.get("read_only")
         event["read_only"] = permission if status != "stale" and isinstance(permission, bool) else None
         detail = raw.get("detail") or raw.get("tool_name") or raw.get("event") or ""
@@ -371,8 +466,11 @@ class Engine:
         if state.get("is_subagent") or not index:
             return None
         project = Path(state["_canonical_workspace"])
-        return self._preferred_agent("", "", project, self._projects.get(project, []),
-                                     state["runtime_id"], index)
+        return self._preferred_agent(
+            state.get("agent_nickname", ""), state.get("agent_role", ""), project,
+            self._projects.get(project, []), state["runtime_id"], index,
+            state.get("thread_title"),
+        )
 
     def refresh_title_matches(self) -> None:
         """Pick up renamed conversations even when their rollouts are idle."""
@@ -414,6 +512,7 @@ class Engine:
             fallback_agent_id=state.get("agent_id"), automatic=automatic,
         )
         state["agent_id"] = agent_id
+        state.pop("ambiguous", None)
         event = {k: v for k, v in state.items() if not k.startswith("_") and k != "history"}
         displaced_event = None
         if displaced:
@@ -430,6 +529,49 @@ class Engine:
         self.publish(dict(event))
         if displaced_event:
             self.publish(displaced_event)
+        return event
+
+    def reset_binding(self, workspace: str, runtime_id: str) -> dict:
+        """Remove a manual assignment and run the current library matching rules again."""
+        state = self._states.get((workspace, runtime_id))
+        if state is None:
+            raise ValueError("runtime is not active")
+        previous = (state["agent_id"], state.get("ambiguous"))
+        self.bindings.clear_binding(state["_scope"], runtime_id)
+        project = Path(state["_canonical_workspace"])
+        ids = self._projects.get(project, self.ids)
+        target, ambiguous = self._library_target(
+            state.get("agent_nickname", ""), project, ids, runtime_id,
+            state.get("_session_index_path"), state.get("thread_title"),
+        ) if any("theme" in item for item in self._personas.get(project, [])) else (
+            self._preferred_agent(
+                state.get("agent_nickname", ""), state.get("agent_role", ""), project,
+                ids, runtime_id, state.get("_session_index_path"), state.get("thread_title"),
+            ),
+            False,
+        )
+        active = {
+            key[1] for key, candidate in self._states.items()
+            if candidate["_scope"] == state["_scope"]
+            and (candidate.get("status") != "stale" or candidate.get("is_subagent"))
+        }
+        holder = self.bindings.holder(state["_scope"], target) if target else None
+        if holder and holder != runtime_id and (holder in active or self.bindings.is_manual(state["_scope"], holder)):
+            ambiguous = True
+        agent_id = self.bindings.assign(
+            state["_scope"], runtime_id, ids,
+            active_runtime_ids=active, preferred_agent_id=target,
+            force_generic=ambiguous or not target,
+        )
+        state["agent_id"] = agent_id
+        if ambiguous:
+            state["ambiguous"] = True
+        else:
+            state.pop("ambiguous", None)
+        event = {k: v for k, v in state.items() if not k.startswith("_") and k != "history"}
+        if previous != (state["agent_id"], state.get("ambiguous")):
+            state["history"].append(dict(event))
+            self.publish(dict(event))
         return event
 
     def reap(self) -> None:

@@ -50,16 +50,16 @@ def test_live_sse_rebind_and_reconnect(tmp_path):
                     assert response.status == 200
                 message = read_event(stream, "message")
                 assert "hidden" not in str(message)
-                change = dict(workspace=message["workspace"], agent_id="03")
+                change = dict(workspace=message["workspace"], agent_id="classic-03")
                 request = Request(url + "bindings/thread", json.dumps(change).encode(),
                                   {"X-CommuniCore": "1"})
                 with client.open(request, timeout=4) as response:
                     assert response.status == 200
-                assert read_event(stream, "message")["agent_id"] == "03"
+                assert read_event(stream, "message")["agent_id"] == "classic-03"
             with client.open(url + "events", timeout=4) as stream:
                 read_event(stream, "roster")
                 assert len(read_event(stream, "workspaces")["projects"]) == 1
-                assert read_event(stream, "snapshot")[0]["agent_id"] == "03"
+                assert read_event(stream, "snapshot")[0]["agent_id"] == "classic-03"
         finally:
             server.should_exit = True
             worker.join(5)

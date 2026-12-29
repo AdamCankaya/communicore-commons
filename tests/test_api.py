@@ -121,7 +121,7 @@ def test_ingest_and_rebind(dashboard, tmp_path):
     state = dashboard.get("/api/agents").json()[0]
     assert "secretvalue" not in str(state)
     assert state["history"]
-    target = "02" if state["agent_id"] == "01" else "01"
+    target = "classic-01"
     change = dict(workspace=state["workspace"], agent_id=target)
     result = dashboard.post("/api/bindings/thread-1", json=change, headers={"X-CommuniCore": "1"})
     assert result.json()["agent_id"] == target

@@ -77,13 +77,19 @@ def create_app(config, directory: Path, demo=False):
         overrides, named = load_settings(config)
         choices.update(named)
 
-    def load_profiles(default, assigned):
+    def load_profiles(default, assigned, fallback=None):
         profiles = {}
         for key in dict.fromkeys([default, *assigned.values(), *choices]):
             if key not in choices:
                 raise ValueError("Unknown project roster")
             encoded = quote(key, safe="")
-            members = roster.load(choices[key])
+            try:
+                members = roster.load(choices[key])
+            except (OSError, ValueError):
+                if fallback and key in fallback and key != default and key not in assigned.values():
+                    profiles[key] = fallback[key]
+                    continue
+                raise
             sheet = avatars.portrait_sprite(choices[key], members)
             for person in members:
                 person["avatar_url"] = f"/media/{person['id']}?profile={encoded}&v={person['avatar_version']}"
@@ -311,8 +317,28 @@ def create_app(config, directory: Path, demo=False):
             return ids
         return [overrides.get(root, active)] if root in overrides or active != "classic" else []
 
+    def project_people(root):
+        key = overrides.get(root, active)
+        if demo:
+            return profiles[key][0]
+        aliases = {}
+        selected = assigned_teams(root)
+        for team in library.teams(profiles):
+            if team["id"] in selected:
+                for member in team["members"]:
+                    aliases.setdefault(member["id"], []).extend(member["aliases"])
+        old_ids = {character_id(key, person["id"]): person["id"] for person in profiles[key][0]}
+        members = library.characters(profiles)
+        for person in members:
+            identifier = person["id"]
+            if identifier in old_ids:
+                person["legacy_id"] = old_ids[identifier]
+            if identifier in aliases:
+                person["team_aliases"] = [person["name"], *aliases[identifier]]
+        return members
+
     def configure():
-        teams = {root: profiles[overrides.get(root, active)][0] for root in config.workspaces}
+        teams = {root: project_people(root) for root in config.workspaces}
         engine.configure_projects({root: [p["id"] for p in team] for root, team in teams.items()}, teams)
         live_slots.clear()
 
@@ -328,7 +354,7 @@ def create_app(config, directory: Path, demo=False):
             count = sum(s["workspace"] == label and s["status"] in ("thinking", "tool") for s in states)
             projects.append(dict(id=project_id(root), label=label, teams=assigned_teams(root), roster=key, inherits=root not in overrides,
                                  active=count, available=True if demo else root.is_dir(),
-                                 personas=public_members(profiles[key][0])))
+                                 personas=public_members(project_people(root))))
         return dict(projects=projects, library=catalog(),
                     choices=list(choices), default_roster=active,
                     replay=demo, demo=demo)
@@ -345,7 +371,7 @@ def create_app(config, directory: Path, demo=False):
     def apply_settings(key, roots, assigned, *, persist):
         nonlocal config, active, people, overrides, profiles
         try:
-            updated = load_profiles(key, assigned)
+            updated = load_profiles(key, assigned, profiles)
         except (ValueError, OSError):
             raise HTTPException(422, "Check roster and portrait files.") from None
         if persist and not demo:
@@ -469,9 +495,18 @@ def create_app(config, directory: Path, demo=False):
         data = await body(request)
         target = data.get("agent_id")
         workspace = data.get("workspace")
-        team = next((profiles[overrides.get(root, active)][0] for root in config.workspaces
+        team = next((project_people(root) for root in config.workspaces
                      if workspace_label(root) == workspace), [])
-        if target not in [p["id"] for p in team] or not isinstance(workspace, str):
+        if not team or not isinstance(workspace, str):
+            raise HTTPException(422)
+        if data.get("automatic") is True:
+            try:
+                result = engine.reset_binding(workspace, runtime_id)
+                broadcast(engine.snapshot(), "snapshot")
+                return result
+            except (ValueError, KeyError):
+                raise HTTPException(409, "Agent is no longer available.") from None
+        if target not in [p["id"] for p in team]:
             raise HTTPException(422)
         try:
             return engine.rebind(workspace, runtime_id, target)

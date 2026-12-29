@@ -29,6 +29,7 @@ class Bindings:
         self, workspace: str, runtime_id: str, ids: list[str],
         active_runtime_ids: set[str] | None = None,
         preferred_agent_id: str | None = None,
+        force_generic: bool = False,
     ) -> str:
         if not runtime_id or not ids:
             raise ValueError("runtime_id and at least one agent id are required")
@@ -38,10 +39,19 @@ class Bindings:
             row = self._db.execute("SELECT agent_id FROM bindings WHERE workspace_hash=? AND runtime_id=?", (wh, runtime_id)).fetchone()
             if row and row[0] in ids:
                 return row[0]
+            if row and row[0].startswith("overflow-") and row[0][9:].isdigit() and force_generic:
+                return row[0]
             if row:
                 self._db.execute("DELETE FROM bindings WHERE workspace_hash=? AND runtime_id=?", (wh, runtime_id))
             occupied = {r[0] for r in self._db.execute("SELECT agent_id FROM bindings WHERE workspace_hash=?", (wh,))}
             available = [agent_id for agent_id in ids if agent_id not in occupied]
+            if force_generic:
+                slot = 1
+                while f"overflow-{slot}" in occupied or f"overflow-{slot}" in ids:
+                    slot += 1
+                selected = f"overflow-{slot}"
+                self._db.execute("INSERT INTO bindings VALUES (?, ?, ?)", (wh, runtime_id, selected))
+                return selected
             if preferred_agent_id in available:
                 selected = preferred_agent_id
                 self._db.execute("INSERT INTO bindings VALUES (?, ?, ?)", (wh, runtime_id, selected))
@@ -84,7 +94,7 @@ class Bindings:
                         "INSERT INTO bindings VALUES (?, ?, ?)", (wh, runtime_id, selected)
                     )
                     return selected
-            if not available:
+            if force_generic or not available:
                 # Deterministic overflow slot, stable per worker and workspace.
                 slot = 1
                 while f"overflow-{slot}" in occupied or f"overflow-{slot}" in ids:
@@ -138,6 +148,86 @@ class Bindings:
                 )
                 return displaced, old_agent_id
             return (displaced, "") if displaced else None
+
+    def is_manual(self, workspace: str, runtime_id: str) -> bool:
+        wh = self._workspace(workspace)
+        with self._lock:
+            return self._db.execute(
+                "SELECT 1 FROM manual_bindings WHERE workspace_hash=? AND runtime_id=?",
+                (wh, runtime_id),
+            ).fetchone() is not None
+
+    def current(self, workspace: str, runtime_id: str) -> str | None:
+        wh = self._workspace(workspace)
+        with self._lock:
+            row = self._db.execute(
+                "SELECT agent_id FROM bindings WHERE workspace_hash=? AND runtime_id=?",
+                (wh, runtime_id),
+            ).fetchone()
+            return row[0] if row else None
+
+    def holder(self, workspace: str, agent_id: str) -> str | None:
+        wh = self._workspace(workspace)
+        with self._lock:
+            row = self._db.execute(
+                "SELECT runtime_id FROM bindings WHERE workspace_hash=? AND agent_id=?",
+                (wh, agent_id),
+            ).fetchone()
+            return row[0] if row else None
+
+    def clear_binding(self, workspace: str, runtime_id: str) -> None:
+        wh = self._workspace(workspace)
+        with self._lock, self._db:
+            self._db.execute(
+                "DELETE FROM bindings WHERE workspace_hash=? AND runtime_id=?",
+                (wh, runtime_id),
+            )
+
+    def migrate(self, workspace: str, legacy_to_current: dict[str, str], valid_ids: set[str]) -> None:
+        """Remap saved roster IDs to stable library IDs and discard obsolete auto leases."""
+        wh = self._workspace(workspace)
+        with self._lock, self._db:
+            self._db.execute("BEGIN IMMEDIATE")
+            rows = self._db.execute(
+                "SELECT runtime_id, agent_id FROM bindings WHERE workspace_hash=?",
+                (wh,),
+            ).fetchall()
+            manual = {
+                runtime for (runtime,) in self._db.execute(
+                    "SELECT runtime_id FROM manual_bindings WHERE workspace_hash=?", (wh,)
+                ).fetchall()
+            }
+            # Map leases in place, preferring a manual selection if legacy IDs collide.
+            mapped = []
+            for runtime, old_id in rows:
+                target = legacy_to_current.get(old_id)
+                if target in valid_ids and runtime in manual:
+                    mapped.append((runtime, target, runtime in manual))
+                elif old_id in valid_ids:
+                    mapped.append((runtime, old_id, runtime in manual))
+                elif old_id.startswith("overflow-") and old_id[9:].isdigit():
+                    mapped.append((runtime, old_id, runtime in manual))
+            mapped.sort(key=lambda row: (not row[2], row[0]))
+            used: set[str] = set()
+            keep: list[tuple[str, str]] = []
+            for runtime, target, _ in mapped:
+                if target not in used:
+                    used.add(target)
+                    keep.append((runtime, target))
+            self._db.execute("DELETE FROM bindings WHERE workspace_hash=?", (wh,))
+            self._db.executemany(
+                "INSERT INTO bindings(workspace_hash,runtime_id,agent_id) VALUES (?,?,?)",
+                [(wh, runtime, target) for runtime, target in keep],
+            )
+            kept_runtimes = {runtime for runtime, _ in keep}
+            self._db.executemany(
+                "INSERT OR IGNORE INTO manual_bindings(workspace_hash,runtime_id) VALUES (?,?)",
+                [(wh, runtime) for runtime in manual if runtime in kept_runtimes],
+            )
+            self._db.executemany(
+                "DELETE FROM manual_bindings WHERE workspace_hash=? AND runtime_id=?",
+                [(wh, runtime) for runtime in manual if runtime not in kept_runtimes],
+            )
 
     def close(self) -> None:
         self._db.close()
