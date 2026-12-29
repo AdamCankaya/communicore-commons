@@ -1,5 +1,12 @@
 export type Status = "idle" | "thinking" | "tool" | "done" | "error" | "stale";
+
+export function statusLabel(status: string): string {
+  if (status === "stale") return "Idle";
+  return status === "tool" ? "Using Tool" : status;
+}
 export interface Persona {
+  theme?: string;
+  custom?: boolean;
   id: string;
   name: string;
   avatar: string;
@@ -11,6 +18,7 @@ export interface Persona {
   role_tags: string[];
 }
 export interface Live {
+  ambiguous?: boolean;
   is_subagent?: boolean;
   thread_title?: string | null;
   ide_open?: boolean | null;
@@ -35,6 +43,7 @@ export interface Live {
   }>;
 }
 export interface Project {
+  teams?: string[];
   id: string;
   label: string;
   roster: string;
@@ -43,7 +52,18 @@ export interface Project {
   inherits: boolean;
   personas: Persona[];
 }
+export interface Team {
+  id: string;
+  name: string;
+  builtin: boolean;
+  members: { id: string; aliases: string[] }[];
+}
+export interface LibraryPayload {
+  characters: Persona[];
+  teams: Team[];
+}
 export interface WorkspacesPayload {
+  library?: LibraryPayload;
   projects: Project[];
   choices: string[];
   default_roster: string;

@@ -94,3 +94,24 @@ def test_bundled_named_threads_and_private_rules(tmp_path):
             event = dict(workspace=str(first), runtime_id="thread-" + p["id"], status="thinking")
             result = client.post("/api/ingest", json=event, headers={"Authorization": "Bearer " + token})
             assert result.json()["agent_id"] == p["id"]
+
+
+def test_library_characters_and_local_edits(tmp_path):
+    source, _, _ = setup_projects(tmp_path)
+    with dashboard(source) as client:
+        url = "/api/library"
+        people = client.get(url).json()["characters"]
+        assert len({p["id"] for p in people}) == len(people) == 24
+        assert {p["theme"] for p in people} == {"Classic", "Pavilion Crew", "BASIL"}
+        assert all(client.get(p["avatar_url"]).is_success for p in people)
+        data = dict(action="character", name="Luna", theme="Night", role_tags=["design"],
+                    personality="Patient", background="Gardener")
+        assert client.post(url, json=data).status_code == 403
+        assert client.post(url, json=data, headers=HEADERS).is_success
+        person = client.get(url).json()["characters"][-1]
+        assert person["name"] == "Luna" and "portrait" not in person
+        assert client.get(person["avatar_url"]).is_success
+    with dashboard(source) as client:
+        assert client.get(url).json()["characters"][-1]["id"] == person["id"]
+    with dashboard(source, demo=True) as client:
+        assert len(client.get(url).json()["characters"]) == 24

@@ -15,6 +15,7 @@ from fastapi.staticfiles import StaticFiles
 
 from . import avatars, doctor, roster
 from .bindings import Bindings
+from .library import Library, character_id
 from .config import load as load_config
 from .projects import load_settings, save_settings
 from .telemetry.engine import workspace_label
@@ -78,7 +79,7 @@ def create_app(config, directory: Path, demo=False):
 
     def load_profiles(default, assigned):
         profiles = {}
-        for key in {default, *assigned.values()}:
+        for key in dict.fromkeys([default, *assigned.values(), *choices]):
             if key not in choices:
                 raise ValueError("Unknown project roster")
             encoded = quote(key, safe="")
@@ -92,9 +93,23 @@ def create_app(config, directory: Path, demo=False):
         return profiles
 
     def public_members(members):
-        return [{k: v for k, v in p.items() if not k.startswith("match_")} for p in members]
+        return [{k: v for k, v in p.items() if not k.startswith("match_") and k not in {"portrait", "legacy_id", "team_aliases"}} for p in members]
 
     profiles = load_profiles(active, overrides)
+    library = Library(directory, demo)
+    library.reload(profiles)
+    library_warning = False
+
+    def source_stamp():
+        paths = {library.path}
+        for key, (members, _) in profiles.items():
+            paths.add(choices[key].roster)
+            paths.update(choices[key].avatars / member["avatar"] for member in members)
+        return {path: (stat.st_mtime_ns, stat.st_size) for path in paths
+                if path.is_file() and (stat := path.stat())}
+
+    stamp = {} if demo else source_stamp()
+
     people = public_members(profiles[active][0])
     clients = set()
     sequence = 0
@@ -125,7 +140,7 @@ def create_app(config, directory: Path, demo=False):
 
 
     async def watch():
-        nonlocal watcher_error
+        nonlocal watcher_error, stamp, library_warning
         events = list(replay(FIXTURE)) if demo else []
         index = 1 if demo else 0
         paths = []
@@ -140,6 +155,17 @@ def create_app(config, directory: Path, demo=False):
                 else:
                     now = asyncio.get_running_loop().time()
                     if now >= next_scan:
+                        try:
+                            current = source_stamp()
+                            if current != stamp:
+                                updated = load_profiles(active, overrides)
+                                library.reload(updated)
+                                install_profiles(updated)
+                                stamp = source_stamp()
+                            library_warning = False
+                        except (ValueError, OSError):
+                            # Retain the last good library even during partial editor writes.
+                            library_warning = True
                         paths = await asyncio.to_thread(engine.discover)
                         next_scan = now + 4
                     for start in range(0, len(paths), 32):
@@ -197,10 +223,10 @@ def create_app(config, directory: Path, demo=False):
         result.headers.setdefault("Cache-Control", "no-store")
         return result
 
-    async def body(request):
+    async def body(request, limit=65536):
         data = bytearray()
         async for chunk in request.stream():
-            if len(data) + len(chunk) > 65536:
+            if len(data) + len(chunk) > limit:
                 raise HTTPException(413)
             data.extend(chunk)
         try:
@@ -223,9 +249,39 @@ def create_app(config, directory: Path, demo=False):
     @app.get("/api/diagnostics")
     async def diagnostics():
         warnings = [] if demo else doctor.check(replace(choices[active], workspaces=config.workspaces))
+        if library_warning:
+            warnings.append("Character files could not be refreshed. Check the library and portrait files.")
         if watcher_error:
             warnings.append("Telemetry watcher encountered an unreadable source.")
         return {"warnings": warnings}
+
+    @app.get("/api/portraits/{identifier}")
+    async def portrait(identifier: str):
+        try:
+            payload, mime, version = library.portrait(identifier)
+        except (KeyError, OSError, ValueError):
+            raise HTTPException(404) from None
+        return Response(payload, media_type=mime, headers={"ETag": f'"{version}"',
+                        "Content-Security-Policy": "default-src 'none'; sandbox"})
+
+    @app.get("/api/library")
+    async def catalog():
+        return {"characters": public_members(library.characters(profiles))}
+
+    @app.post("/api/library")
+    async def edit_library(request: Request):
+        nonlocal stamp
+        data = await body(request, limit=3 * 1024 * 1024)
+        if data.get("action") != "character":
+            raise HTTPException(422, "Unknown library action.")
+        try:
+            library.mutate(data, profiles)
+        except (ValueError, TypeError, KeyError, AttributeError, OSError):
+            raise HTTPException(422, "Check the character and portrait fields.") from None
+        if not demo:
+            stamp = source_stamp()
+        install_profiles(profiles)
+        return overview()
 
     @app.get("/api/roster")
     async def personas():
@@ -264,8 +320,18 @@ def create_app(config, directory: Path, demo=False):
             projects.append(dict(id=project_id(root), label=label, roster=key, inherits=root not in overrides,
                                  active=count, available=True if demo else root.is_dir(),
                                  personas=public_members(profiles[key][0])))
-        return dict(projects=projects, choices=list(choices), default_roster=active,
+        return dict(projects=projects, library={"characters": public_members(library.characters(profiles))},
+                    choices=list(choices), default_roster=active,
                     replay=demo, demo=demo)
+
+    def install_profiles(updated):
+        nonlocal profiles, people
+        profiles = updated
+        people = public_members(profiles[active][0])
+        configure()
+        broadcast(people, "roster")
+        broadcast(overview(), "workspaces")
+        broadcast(engine.snapshot(), "snapshot")
 
     def apply_settings(key, roots, assigned, *, persist):
         nonlocal config, active, people, overrides, profiles
@@ -279,12 +345,8 @@ def create_app(config, directory: Path, demo=False):
             except (ValueError, OSError):
                 raise HTTPException(409, "Cannot save projects. Check config.toml and restart.") from None
         config = replace(config, workspaces=roots)
-        active, overrides, profiles = key, assigned, updated
-        people = public_members(profiles[key][0])
-        configure()
-        broadcast(people, "roster")
-        broadcast(overview(), "workspaces")
-        broadcast(engine.snapshot(), "snapshot")
+        active, overrides = key, assigned
+        install_profiles(updated)
 
     def activate(key):
         apply_settings(key, config.workspaces, overrides, persist=False)
