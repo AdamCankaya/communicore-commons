@@ -25,6 +25,51 @@ def dashboard(source, demo=False):
     return TestClient(create_app(config.load(source), source.parent, demo), base_url="http://127.0.0.1:4747")
 
 
+def test_folder_picker_requires_local_live_request_and_never_adds_projects(tmp_path, monkeypatch):
+    from unittest.mock import Mock
+
+    source, _, second = setup_projects(tmp_path)
+    pick = Mock(side_effect=[str(second), None, RuntimeError("private error"), None])
+    monkeypatch.setattr("communicore.folder_picker.choose_folder", pick)
+    url = URL + "/browse"
+    with dashboard(source, demo=True) as client:
+        assert client.post(url, headers=HEADERS).status_code == 403
+    with dashboard(source) as client:
+        assert client.post(url).status_code == 403
+        assert client.post(url, headers={**HEADERS, "Origin": "https://example.org"}).status_code == 403
+        pick.assert_not_called()
+        before = client.get(URL).json()["projects"]
+        assert client.post(url, headers=HEADERS).json() == {"path": str(second)}
+        assert client.post(url, headers=HEADERS).json() == {"path": None}
+        failure = client.post(url, headers=HEADERS)
+        assert failure.status_code == 503 and "private error" not in failure.text
+        assert client.post(url, headers=HEADERS).is_success
+        assert client.get(URL).json()["projects"] == before
+
+
+def test_picker_does_not_block_the_dashboard_or_open_twice(tmp_path, monkeypatch):
+    from concurrent.futures import ThreadPoolExecutor
+    from threading import Event
+
+    source, _, _ = setup_projects(tmp_path)
+    opened, close = Event(), Event()
+
+    def pick():
+        opened.set()
+        assert close.wait(5)
+
+    monkeypatch.setattr("communicore.folder_picker.choose_folder", pick)
+    with dashboard(source) as client, ThreadPoolExecutor(max_workers=1) as pool:
+        pending = pool.submit(client.post, URL + "/browse", headers=HEADERS)
+        try:
+            assert opened.wait(5)
+            assert client.get("/api/health").is_success
+            assert client.post(URL + "/browse", headers=HEADERS).status_code == 409
+        finally:
+            close.set()
+        assert pending.result().json() == {"path": None}
+
+
 def test_projects_live(tmp_path):
     source, first, second = setup_projects(tmp_path)
     with dashboard(source) as client:

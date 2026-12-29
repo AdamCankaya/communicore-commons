@@ -9,6 +9,7 @@ The default origin is `http://127.0.0.1:4747`. Use the configured host and port 
 | GET /api/diagnostics | Warnings as strings |
 | GET /api/workspaces | Project catalog, current team IDs, unified library, and Demo Mode state |
 | POST /api/workspaces | Add a folder with `path` and optional `teams` array. New projects default to no team |
+| POST /api/workspaces/browse | Live Mode only. Open a local folder picker and return `{"path":"..."}` or `{"path":null}` on cancel. No project is added. Returns 409 for a second dialog and 503 if unavailable or timed out. |
 | DELETE /api/workspaces/{id} | Stop monitoring a root without deleting project files |
 | GET /api/library | Themed characters and built-in and custom teams. Team members include configured aliases. Portraits use local image URLs |
 | POST /api/library | Create or edit a custom character, create or edit a custom team, delete a custom team, or assign team IDs to a project. Browser mutation header required |

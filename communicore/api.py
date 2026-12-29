@@ -9,13 +9,14 @@ from contextlib import asynccontextmanager, closing, suppress
 from datetime import UTC, datetime
 from dataclasses import replace
 from pathlib import Path
+from threading import Lock
 from urllib.parse import quote
 
 from fastapi import FastAPI, HTTPException, Request, Response
 from fastapi.responses import FileResponse, StreamingResponse
 from fastapi.staticfiles import StaticFiles
 
-from . import avatars, doctor, roster
+from . import avatars, doctor, folder_picker, roster
 from .bindings import Bindings
 from .library import Library, character_id
 from .config import load as load_config
@@ -436,6 +437,22 @@ def create_app(config, directory: Path, demo=False):
             assigned.pop(root, None)
         apply_settings(active, roots, assigned, persist=True)
         return overview()
+
+    picker_lock = Lock()
+
+    @app.post("/api/workspaces/browse")
+    def browse_project():
+        # FastAPI runs sync endpoints outside the telemetry event loop.
+        if demo:
+            raise HTTPException(403, "Folder selection is unavailable in Demo Mode.")
+        if not picker_lock.acquire(blocking=False):
+            raise HTTPException(409, "A folder picker is already open.")
+        try:
+            return {"path": folder_picker.choose_folder()}
+        except RuntimeError:
+            raise HTTPException(503, "Folder picker unavailable. Enter a path manually.") from None
+        finally:
+            picker_lock.release()
 
     @app.post("/api/workspaces")
     async def add_project(request: Request):

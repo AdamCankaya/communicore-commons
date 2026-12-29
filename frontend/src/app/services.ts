@@ -29,6 +29,11 @@ export class RosterConfigService {
   workspaces(): Observable<WorkspacesPayload> {
     return this.http.get<WorkspacesPayload>("/api/workspaces");
   }
+  browseWorkspace(): Observable<{ path: string | null }> {
+    return this.http.post<{ path: string | null }>("/api/workspaces/browse", {}, {
+      headers: { "X-CommuniCore": "1" },
+    });
+  }
   addWorkspace(path: string, team: string): Observable<WorkspacesPayload> {
     return this.http.post<WorkspacesPayload>("/api/workspaces", { path, teams: team ? [team] : [] }, {
       headers: { "X-CommuniCore": "1" },

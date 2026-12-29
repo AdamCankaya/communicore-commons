@@ -42,6 +42,8 @@ module.exports = async function checkAvatars(browser, url) {
     people[2].animation = {preset: 'classic', overrides: {idle: 'floating'}};
     payload.replay = true;
     await page.goto(url);
+    await page.locator('.demo-project-note').waitFor();
+    assert.equal(await page.locator('.project-browse').count(), 0);
     for (const id of ['bouncing-dots', 'scanning-ring', 'floating']) {
       await page.locator('article .fx-' + id).first().waitFor({timeout: 5000});
     }
@@ -54,6 +56,25 @@ module.exports = async function checkAvatars(browser, url) {
     const avatars = page.locator('article app-animated-avatar');
     const motion = page.getByLabel('Motion preference');
     await avatars.nth(5).waitFor();
+    const folder = page.getByLabel('Project folder path');
+    const browse = page.locator('.project-browse');
+    let selected = null;
+    await page.route('**/api/workspaces/browse', route => {
+      assert.equal(route.request().method(), 'POST');
+      assert.equal(route.request().headers()['x-communicore'], '1');
+      return route.fulfill({ json: {path: selected} });
+    });
+    await folder.fill('manual path');
+    await browse.press('Enter');
+    await page.getByText('Folder selection cancelled.').waitFor({state: 'attached'});
+    assert.equal(await folder.inputValue(), 'manual path');
+    selected = 'C:/Projects/Example Project';
+    await browse.click();
+    await page.waitForFunction(path => document.querySelector('#project-path').value === path, selected);
+    assert.equal(await folder.inputValue(), selected);
+    if (process.env.PRESET_SCREENSHOTS) {
+      await page.locator('.project-add').screenshot({path: process.env.PRESET_SCREENSHOTS + '-browse.png'});
+    }
     assert.equal(await avatars.count(), 6);
     await avatars.locator('img').evaluateAll(images => Promise.all(images.map(i => i.decode())));
     const counts = () => avatars.evaluateAll(nodes => nodes.map(n => n.getAnimations({subtree:true}).length));

@@ -112,9 +112,15 @@ import { MotionPickerComponent, MotionPreference } from "./motion-preference";
         </div>
         <div id="project-settings" [hidden]="projectsCollapsed()">
         <form class="project-add" (submit)="addProject($event)">
-          <label>Project folder path
-            <input #projectPath type="text" required placeholder="C:\Projects\MyProject" aria-describedby="project-help" />
-          </label>
+          <div class="project-directory">
+            <label for="project-path">Project folder path</label>
+            <div class="project-path-row">
+              <input #projectPath id="project-path" type="text" required placeholder="C:\Projects\MyProject"
+                [readOnly]="projectBusy()" aria-describedby="project-help" />
+              <button type="button" class="project-browse" [disabled]="projectBusy()"
+                (click)="browseProject(projectPath)">Browse</button>
+            </div>
+          </div>
           <label>Assign team (optional)
             <select aria-label="Team for new project">
               <option value="">No team</option>
@@ -614,6 +620,28 @@ export class AppComponent implements OnInit {
     return Array.isArray(this.workspacePayload()?.projects) && !this.workspacePayload()?.replay;
   }
   selectProject(project: Project): void { this.workspaceFilter.set(project.label); }
+  browseProject(input: HTMLInputElement): void {
+    if (this.projectBusy() || this.workspacePayload()?.replay) return;
+    this.projectBusy.set(true);
+    this.projectError.set("");
+    this.projectMessage.set("Opening the project folder picker.");
+    this.api.browseWorkspace().subscribe({
+      next: ({ path }) => {
+        this.projectBusy.set(false);
+        if (path) input.value = path;
+        this.projectMessage.set(path ? "Folder selected. Choose Add project to start monitoring." : "Folder selection cancelled.");
+        input.focus();
+      },
+      error: error => {
+        this.projectBusy.set(false);
+        this.projectMessage.set("");
+        this.projectError.set(error.status === 409
+          ? "A folder picker is already open. Finish that selection or enter the path manually."
+          : "Could not open the folder picker. Enter the project folder path manually.");
+        input.focus();
+      },
+    });
+  }
   addProject(event: Event): void {
     event.preventDefault();
     const form = event.currentTarget as HTMLFormElement;

@@ -24,7 +24,11 @@
 .project-heading > span, .project-help { color: #ded3b5; font-size: 12px }
 .project-add { display: flex; align-items: end; flex-wrap: wrap; gap: 12px; padding-bottom: 12px; border-bottom: 1px solid #394675 }
 .project-add label, .project-row > label { display: grid; gap: 5px; color: #ded3b5; font: 11px var(--mono); letter-spacing: .04em }
-.project-add label:first-child { flex: 1 1 310px }
+.project-directory { flex: 1 1 360px; display: grid; gap: 5px; grid-template-columns: minmax(0,1fr) }
+.project-path-row { display: flex; align-items: center; gap: 8px }
+.project-path-row input { flex: 1 1 auto; min-width: 0 }
+.project-add .project-browse { background: #182c50; color: #fff1ce; border-color: #8190ad }
+.project-add .project-browse:hover:not(:disabled) { border-color: #f0c86b }
 .project-add input, .project-add select, .project-row select { min-height: 38px; padding: 8px 10px; border: 1px solid #8190ad; border-radius: 4px; background: #0f1e45; color: #fff1ce; font: 13px var(--mono) }
 .project-add button, .remove-project { min-height: 38px; padding: 8px 13px; border: 1px solid #f0c86b; border-radius: 4px 10px; background: #f0c86b; color: #192347; font-weight: 700; cursor: pointer }
 .project-help { margin: 10px 0; line-height: 1.5 }

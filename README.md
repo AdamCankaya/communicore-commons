@@ -39,7 +39,7 @@ CommuniCore targets **IntelliJ IDEA with Codex**. Local Codex logs show conversa
 1. Double-click **Start-CommuniCore.bat** on Windows or run `sh start.sh` on macOS or Linux. The first live launch asks for Codex session folders, project folders and privacy settings. It saves these in `config.toml`. Character and avatar setup happens in the dashboard.
 2. For **Codex log/event folders**, accept the detected sessions folder if correct. The usual location is `%USERPROFILE%\.codex\sessions` on Windows or `~/.codex/sessions` on macOS and Linux. If you use a custom Codex home, enter its `sessions` folder. Leave **IntelliJ JSONL folders** blank unless you have compatible exports. Ordinary `idea.log` files are unsupported.
 3. For **Project folders to monitor**, enter the full path to the project where your agents work, such as `C:\Projects\Orchard`. The suggested folder is the launch directory. Replace it if your work is elsewhere. Separate multiple roots with commas. Press Enter to accept the remaining setup defaults. You can add a recurring team after launch.
-4. Start a task in Codex in the selected project. Look for **Live Mode** and a character showing that task. To add another project, enter its existing folder under **Monitored Projects** and select **Add project**.
+4. Start a task in Codex in the selected project. Look for **Live Mode** and a character showing that task. Under **Monitored Projects**, select **Browse** to choose an existing project folder or type its full path. Choose a team if needed, then select **Add project** to start monitoring. Browse requires a desktop session and Python's Tk support on the computer running CommuniCore.
 
 ![Live Mode showing an example Orchard project and Add project controls](docs/images/connect.png)
 

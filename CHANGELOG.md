@@ -2,6 +2,9 @@
 
 ## 0.4-alpha-SNAPSHOT (unreleased)
 
+- Choose a local folder with **Browse** under Monitored Projects, then confirm with **Add project**.
+- Live agent profiles now show reported file access, recent tools and recognized labels from the first prompt. Demo characters retain their biographies.
+
 - Customize Idle, Thinking, Using Tool, Done and Error independently. Each state can follow its preset, use a compatible built-in effect or stay still.
 - Play, pause and resume isolated success and error previews. Reset one state or all overrides before saving.
 - Botanical now blooms on completion and folds its leaves on error. Existing characters, presets and team assignments remain compatible.
