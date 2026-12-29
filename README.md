@@ -1,22 +1,59 @@
 # CommuniCore Commons
 
-**Version 0.2-alpha** · [MIT License](LICENSE) · [Alpha testing checklist](docs/alpha-testing.md)
+**0.3-alpha-SNAPSHOT** · [Changelog](CHANGELOG.md) · [Roadmap](docs/onboarding-roadmap.md) · [MIT License](LICENSE)
 
-**For everyday monitoring, double-click `Start-CommuniCore.bat` on Windows or run `sh start.sh` on macOS or Linux.** The launcher handles setup and starts live monitoring. [Replay](#manual-installation-and-replay) is an optional demo with simulated activity.
+Watch your Codex threads work side by side on a local dashboard. Each character represents a thread. Open its card to see the latest task, turn count and recent redacted activity, or choose a different character.
 
-A local dashboard for the Codex threads working on your project. **The Commons** pairs each runtime with a familiar character. Open **Pavilion Notes** to inspect its last task, turn count, role and recent redacted activity or to change its character.
+![Demo Mode with eight Classic characters and their simulated tasks](docs/images/demo.png)
 
-Choose from three [built-in rosters](#choose-a-roster) or supply your own. Only workspaces selected during setup or added through the dashboard are eligible for live monitoring. Live IntelliJ integration and clean-machine launches still need [field testing](docs/alpha-testing.md).
+[Download](#1-download) · [Launch the demo](#2-launch-the-demo) · [Connect your agents](#3-connect-your-agents) · [Customize your roster and mappings](#4-customize-your-roster-and-mappings)
 
-## Quick start
+## 1. Download
 
-Use a source checkout with Python 3.13 or newer, Node 24.15+ within the 24.x line, and npm. The first build downloads Python and JavaScript dependencies. Later launches reuse the environment and compiled UI until inputs change.
+1. [Download the current source ZIP](https://github.com/AdamCankaya/communicore-commons/archive/refs/heads/main.zip) or select **Code → Download ZIP** on GitHub. To use a prebuilt dashboard, look for `CommuniCore-0.3-alpha.zip` under [Releases](https://github.com/AdamCankaya/communicore-commons/releases) when available.
+2. Extract the entire ZIP into a writable folder. Open the folder containing `Start-Demo.bat`, `Start-CommuniCore.bat` and `start.sh`. Keep the other files beside them.
+3. Install [Python 3.13 or newer](https://www.python.org/downloads/) with the Python launcher on Windows or `python3` and `venv` on macOS and Linux. **GitHub source ZIPs and clones also need [Node.js](https://nodejs.org/) 24.15+ within the 24.x line and npm** to build the dashboard. The prebuilt archive skips that build.
 
-**Windows** — Double-click `Start-CommuniCore.bat` or run `.\start.ps1` in PowerShell. The batch file launches the PowerShell script for this process only.
+<details>
+<summary>Check the extracted files</summary>
 
-**macOS and Linux** — From the checkout, run `sh start.sh`. Ensure `python3` resolves to Python 3.13+ and supports venv. Optionally use `chmod +x start.sh` and launch with `./start.sh`.
+![Extracted folder with the Demo and Live Windows launchers and start.sh](docs/images/download.png)
 
-The launcher prepares a private environment, runs setup when configuration is missing, validates the roster, checks watch paths, builds Angular when needed and starts the foreground daemon. The browser opens after the health check. The default URL is http://127.0.0.1:4747. Keep the terminal open. Press **Ctrl+C** there to stop monitoring. Closing a browser tab leaves the daemon running.
+</details>
+
+## 2. Launch the demo
+
+1. On **Windows**, double-click **Start-Demo.bat**. On **macOS or Linux**, open a terminal in the extracted folder and run `sh start.sh --demo`.
+2. Keep the terminal open. The first launch needs internet access to install dependencies. If installation fails after automatic retries, check your connection and launch again.
+3. The dashboard opens in your browser at [127.0.0.1:4747](http://127.0.0.1:4747). Look for **Demo Mode · Simulated activity**. Open a character card or try another roster. No Codex account, logs or project setup are needed.
+4. Select **Connect My Agents** for instructions. Press **Ctrl+C** in the terminal to stop the demo before starting Live Mode. Closing the browser tab leaves the server running.
+
+![The Connect My Agents panel explains how to stop the demo and start live setup](docs/images/setup.png)
+
+**Connected** describes the browser connection to the local server. Demo activity is fictional even when connected. Demo assignments stay in memory and disappear when the server stops.
+
+## 3. Connect your agents
+
+1. Double-click **Start-CommuniCore.bat** on Windows or run `sh start.sh` on macOS or Linux. The first live launch asks a few questions in the terminal and saves your choices in `config.toml`.
+2. For **Codex log/event folders**, accept the detected sessions folder if correct. The usual location is `%USERPROFILE%\.codex\sessions` on Windows or `~/.codex/sessions` on macOS and Linux. If you use a custom Codex home, enter its `sessions` folder. Leave **IntelliJ JSONL folders** blank unless you have compatible exports. Ordinary `idea.log` files are unsupported.
+3. For **Workspace roots**, enter the full path to the project where your agents work, such as `C:\Projects\Orchard`. The suggested folder is the launch directory. Replace it if your work is elsewhere. Separate multiple roots with commas. Press Enter for the remaining defaults to use Classic on the local server.
+4. Start a task in Codex in the selected project. Look for **Live Mode** and a character showing that task. To add another project, enter its existing folder under **Workspace roster assignments** and select **Add project**.
+
+![Live Mode showing an example Orchard workspace and Add project controls](docs/images/connect.png)
+
+CommuniCore observes agents you run yourself. An idle project needs matching activity from a readable session log or [authenticated hook](docs/api.md#hook-adapter). Check the session directory and workspace path if no cards update. The live screenshots use a disposable project and synthetic hook activity.
+
+## 4. Customize your roster and mappings
+
+1. Use **Roster** beside **Reload roster** to preview Classic, Pavilion Crew or BASIL for the current session. In Live Mode, choose a roster beside a specific project to keep that choice across restarts. **Use session default** removes the project preference.
+2. Open a character card that has received activity. In **Pavilion Notes**, choose an available character under **Assign a character**. The change applies immediately. If the selector is disabled, wait for the thread to report activity.
+3. Live assignments follow that thread within its workspace across restarts. For recurring names and roles, see [automatic matching](#how-characters-are-assigned). To change portraits and biographies, see [custom roster files](#roster-and-portraits).
+
+![The Orchard workspace pinned to Pavilion Crew](docs/images/roster.png)
+
+<img src="docs/images/mapping.png" width="415" alt="Pavilion Notes showing Reef and the Assign a character selector">
+
+## Roster and workspace reference
 
 ### Choose a roster
 
@@ -44,7 +81,7 @@ A roster gives each agent a display name, portrait and biography. It does not st
 ### Manage projects and rosters
 
 1. Start the live dashboard. In **Workspace roster assignments**, enter an absolute project folder such as `C:\Projects\Atlas`, choose the starting roster and select **Add project**. The folder must already exist. The daemon still needs access to the corresponding Codex JSONL logs or hook events.
-2. Choose a roster beside each project. For example, pin Atlas to **Pavilion Crew** and another project to **Classic**. Choose **Use session default** to follow the main roster picker again. Changes apply across connected tabs immediately and live project settings survive restarts. Replay edits stay in memory.
+2. Choose a roster beside each project. For example, pin Atlas to **Pavilion Crew** and another project to **Classic**. Choose **Use session default** to follow the main roster picker again. Changes apply across connected tabs immediately and live project settings survive restarts.
 3. Use **Workspace** to show a single project or all of them. The list includes idle projects. Active counts include agents thinking or using a tool. Each project has its own character assignments even when the same ID appears in several rosters.
 4. **Remove** stops monitoring the selected root after confirmation and keeps its files. A monitored parent still covers its subfolders. Removing the last root disables live ingestion until you add another.
 
@@ -77,24 +114,16 @@ For a project with named Codex conversations, point the Codex watch path at the 
 
 Keep private roster files under the ignored .communicore/ folder. Register them as named profiles in your local config.toml. Avoid putting personal paths, thread IDs or sensitive titles in shared presets.
 
-### Live monitoring or replay?
+### Manual installation and Demo Mode
 
-**Live monitoring** uses configured logs and incoming hooks. If no matching sessions have reported activity, cards can be idle. The launcher does not generate sample tasks to fill them.
-
-**Replay** cycles through simulated events. The banner reads “Fixture replay is running on the local daemon.” A **Live connection** indicator means the browser is connected to the daemon, even during replay. Replay uses the first configured workspace as a display label, so seeing a familiar project name doesn’t mean the tasks are real.
-
-To check the current mode, open [the local configuration summary](http://127.0.0.1:4747/api/config) on the configured port. `"replay": true` means simulated activity. To switch to live monitoring, press **Ctrl+C** in the replay terminal, then start the normal launcher. Neither dropdown changes the data source.
-
-### Manual installation and replay
-
-Skip this section for everyday use. If you already ran the launcher, the virtual environment is ready and you only need the final command for your platform. Add `--roster pavilion` to preview Pavilion Crew.
+The launcher handles setup. To run the demo manually from a source checkout, use the following commands. The legacy command `replay` remains an alias for `demo`. Both use `config.example.toml` by default, a fictional workspace and bundled portraits. Check [the local configuration summary](http://127.0.0.1:4747/api/config) for `"demo": true`.
 
 From PowerShell with the Python launcher installed
 
 ```powershell
 py -3.13 -m venv .venv
 .venv\Scripts\python.exe -m pip install -r requirements.txt
-.venv\Scripts\python.exe -m communicore replay --open
+.venv\Scripts\python.exe -m communicore demo --open
 ```
 
 On Unix
@@ -102,10 +131,8 @@ On Unix
 ```sh
 python3 -m venv .venv
 .venv/bin/python -m pip install -r requirements.txt
-.venv/bin/python -m communicore replay --open
+.venv/bin/python -m communicore demo --open
 ```
-
-Replay loops the synthetic [24-event fixture](fixtures/sample_events.jsonl) through the daemon, substitutes the first configured project root, uses fresh timestamps and keeps demo leases in memory. It never starts real watchers. Without config.toml it uses config.example.toml. Stop replay before starting a live server on the same port.
 
 ## Configure a project
 
@@ -209,8 +236,12 @@ npm.cmd test -- --watch=false
 npm.cmd run build
 ```
 
-On Unix substitute `.venv/bin/python`, `cd frontend` and `npm`. The Angular production bundle goes to `frontend/dist/communicore/browser`. Start replay to exercise the compiled app against a real event stream. Check the status filters, inspector, tab cycle, Escape focus return, reconnect behavior, portrait reload and reduced-motion settings.
+On Unix substitute `.venv/bin/python`, `cd frontend` and `npm`. The Angular production bundle goes to `frontend/dist/communicore/browser`. Start Demo Mode to exercise the compiled app against a real event stream. Check the status filters, inspector, tab cycle, Escape focus return, reconnect behavior, portrait reload and reduced-motion settings.
 
-Install the Chromium test browser once with `npx playwright install chromium` from frontend. Run `npx playwright test` there for the mocked accessibility test. From the checkout root, run `node tests/browser-smoke.cjs` with port 4747 free and the production build present. This launches a temporary replay daemon and checks portrait delivery, keyboard focus and axe results on the grid and drawer.
+Install the Chromium test browser once with `npx playwright install chromium` from frontend. Run `npx playwright test` there for the mocked accessibility test. From the checkout root, run `node tests/browser-smoke.cjs` with port 4747 free and the production build present. This launches a temporary Demo Mode server and checks portrait delivery, keyboard focus and axe results on the grid and drawer.
 
 See [architecture and desktop packaging](docs/architecture.md), [REST, SSE and hooks](docs/api.md), and [security and redaction limits](docs/security.md).
+
+### Build a release archive
+
+From a trusted checkout with the project dependencies installed, run `.venv\Scripts\python.exe -m tools.release` on Windows or `.venv/bin/python -m tools.release` on macOS or Linux. The command packages Git-tracked files and the compiled dashboard into `dist/CommuniCore-0.3-alpha.zip`. Review tracked files before distributing the archive.

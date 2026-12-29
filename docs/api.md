@@ -5,7 +5,7 @@ The default origin is http://127.0.0.1:4747. Use the configured host and port ex
 | Method and path | Contract |
 | --- | --- |
 | GET /api/health | Returns ok and service |
-| GET /api/config | Returns stale_timeout, history_cap and replay |
+| GET /api/config | Returns stale_timeout, history_cap, demo and its compatibility alias replay |
 | GET /api/diagnostics | Returns warnings as a string array |
 | GET /api/workspaces | All configured projects, including idle or missing roots |
 | POST /api/workspaces | Send {"path":"C:/Projects/Atlas","roster":"pavilion"}. Omit roster to inherit the default |
@@ -21,6 +21,8 @@ The default origin is http://127.0.0.1:4747. Use the configured host and port ex
 | POST /api/bindings/{runtime_id} | JSON body with workspace and agent_id, returns updated state. Use the exact public workspace label from the stream |
 | GET /media/{agent_id} | Image bytes with ETag. If-None-Match can return 304 |
 | GET /sample_events.jsonl | Synthetic fixture for browser playback |
+
+In Demo Mode, workspace additions accept fictional display names only, live ingestion is disabled and edits stay in memory. The dashboard hides real project controls during the demo.
 
 ## Hook adapter
 
@@ -42,7 +44,7 @@ An invalid credential returns 401. Invalid origins or missing browser mutation h
 
 ## Event stream
 
-Open a same-origin EventSource. Listen for named `roster` and `snapshot` events containing arrays. Between these events the named **workspaces** event carries the same object returned by GET and successful writes to /api/workspaces. Its fields are projects, choices, default_roster and replay. Each project supplies an opaque id for updates, public label matching live.workspace, roster key, inherits, active count (thinking or tool), available flag and personas. Render each project separately and prefer avatar_sprite over avatar_url. Recompute counts from live states between snapshots. Invalid paths and unknown rosters return 422, duplicates and failed config writes return 409. Replay writes last only for this process.
+Open a same-origin EventSource. Listen for named `roster` and `snapshot` events containing arrays. Between these events the named **workspaces** event carries the same object returned by GET and successful writes to /api/workspaces. Its fields are projects, choices, default_roster, demo and replay. Each project supplies an opaque id for updates, public label matching live.workspace, roster key, inherits, active count (thinking or tool), available flag and personas. Render each project separately and prefer avatar_sprite over avatar_url. Recompute counts from live states between snapshots. Invalid paths and unknown rosters return 422, duplicates and failed config writes return 409. Replay writes last only for this process.
 
 Normal updates use the default message event with a single object.
 

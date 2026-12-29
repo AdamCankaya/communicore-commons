@@ -66,7 +66,7 @@ def test_replay_does_not_write(tmp_path):
     source, _, second = setup_projects(tmp_path)
     before = source.read_bytes()
     with dashboard(source, True) as client:
-        payload = client.post(URL, json={"path": str(second)}, headers=HEADERS).json()
+        payload = client.post(URL, json={"path": "Second demo project"}, headers=HEADERS).json()
         assert payload["replay"] and len(payload["projects"]) == 2
     assert source.read_bytes() == before
 

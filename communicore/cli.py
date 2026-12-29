@@ -11,8 +11,9 @@ from .launcher import build, serve
 
 def main():
     parser = argparse.ArgumentParser(prog="communicore")
-    parser.add_argument("command", choices=["init", "doctor", "serve", "replay", "launch"])
-    parser.add_argument("--config", type=Path, default=ROOT / "config.toml")
+    parser.add_argument("command", choices=["init", "doctor", "serve", "demo", "replay", "launch"],
+                        help="demo runs simulated activity (legacy alias: replay). launch starts Live Mode.")
+    parser.add_argument("--config", type=Path, help="Defaults to config.example.toml in Demo Mode, config.toml otherwise")
     parser.add_argument("--open", action="store_true", help="Open the dashboard after readiness")
     parser.add_argument("--no-build", action="store_true", help="Use an existing Angular build")
     parser.add_argument(
@@ -21,20 +22,19 @@ def main():
         help="Use one of the included rosters for this command",
     )
     args = parser.parse_args()
-    path = args.config.resolve()
+    demo = args.command in {"demo", "replay"}
+    default_config = "config.example.toml" if demo else "config.toml"
+    path = (args.config or ROOT / default_config).resolve()
     try:
         if args.command == "init":
             config.init(path)
             print(f"Saved {path}")
             return 0
-        demo = args.command == "replay"
         if not path.exists():
-            if demo:
-                path = ROOT / "config.example.toml"
-            elif args.command == "launch":
+            if args.command == "launch":
                 config.init(path)
             else:
-                parser.error("Run communicore init first.")
+                parser.error(f"Configuration file not found: {path}")
         settings = config.load(path)
         if args.roster:
             roster_path = config.builtin_roster(args.roster, ROOT)
@@ -44,7 +44,10 @@ def main():
                 avatars=ROOT / "assets" / "avatars",
             )
         people = roster.load(settings)
-        print(f"Validated {len(people)} characters and {len(settings.workspaces)} project root(s).")
+        if demo:
+            print(f"Demo Mode - simulated activity with {len(people)} characters. Press Ctrl+C to stop.")
+        else:
+            print(f"Live Mode - validated {len(people)} characters and {len(settings.workspaces)} project root(s).")
         if not demo:
             for warning in doctor.check(settings):
                 print("Warning:", warning)

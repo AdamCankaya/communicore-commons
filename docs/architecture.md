@@ -20,4 +20,4 @@ Electron or Tauri can own the foreground daemon process, launch it on loopback, 
 
 ## Project settings
 
-The daemon resolves the selected roots to local directories and supplies the engine with an independent set of persona IDs and matching rules for each root. The public workspace label scopes runtime identity. Character IDs are local to a workspace, so two projects can use slot 01 simultaneously with different art. Project changes validate roster assets before saving TOML and refreshing connected tabs. Replay uses the same API with in-memory edits.
+The daemon resolves the selected roots to local directories and supplies the engine with an independent set of persona IDs and matching rules for each root. The public workspace label scopes runtime identity. Character IDs are local to a workspace, so two projects can use slot 01 simultaneously with different art. Project changes validate roster assets before saving TOML and refreshing connected tabs. Demo Mode uses the same API with in-memory edits.

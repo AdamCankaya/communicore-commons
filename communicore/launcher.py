@@ -1,5 +1,6 @@
 """Build once, then serve API and assets with one foreground process."""
 import json
+import hashlib
 import shutil
 import subprocess
 import threading
@@ -16,7 +17,19 @@ def build():
     ui = ROOT / "frontend"
     index = WEB / "index.html"
     inputs = [*ui.glob("*.json"), *(ui / "src").rglob("*")]
-    if index.exists() and all(p.stat().st_mtime <= index.stat().st_mtime for p in inputs):
+    digest = hashlib.sha256()
+    for path in sorted((p for p in inputs if p.is_file()), key=lambda p: p.as_posix()):
+        digest.update(path.relative_to(ui).as_posix().encode())
+        digest.update(path.read_bytes())
+    build_id = digest.hexdigest()
+    stamp = WEB / ".prebuilt"
+    complete = index.is_file() and any(WEB.glob("main-*.js")) and any(WEB.glob("styles-*.css"))
+    if complete and stamp.is_file() and stamp.read_bytes().strip() == build_id.encode():
+        print(f"Dashboard is ready at {WEB}.")
+        return
+    if complete and not stamp.exists() and all(p.stat().st_mtime <= index.stat().st_mtime for p in inputs):
+        stamp.write_text(build_id, encoding="ascii")
+        print(f"Dashboard is ready at {WEB}.")
         return
     npm = shutil.which("npm.cmd") or shutil.which("npm")
     node = shutil.which("node")
@@ -29,13 +42,22 @@ def build():
     installed = ui / "node_modules/.package-lock.json"
     dependencies = [ui / "package.json", ui / "package-lock.json"]
     commands = [["run", "build"]]
-    if not installed.exists() or any(p.stat().st_mtime > installed.stat().st_mtime for p in dependencies):
+    if (not installed.exists() or not (ui / "node_modules/@angular/cli/bin/ng.js").is_file()
+            or any(p.stat().st_mtime > installed.stat().st_mtime for p in dependencies)):
         commands.insert(0, ["ci"])
     for args in commands:
-        if subprocess.call([npm, *args], cwd=ui):
-            raise RuntimeError(f"npm {' '.join(args)} failed")
+        for attempt in range(1, 4):
+            print(f"Preparing dashboard ({' '.join(args)}), attempt {attempt}/3...", flush=True)
+            if subprocess.call([npm, *args], cwd=ui) == 0:
+                break
+            if attempt == 3:
+                raise RuntimeError(
+                    f"npm {' '.join(args)} failed after 3 attempts. Check your network connection and run the launcher again to retry."
+                )
+            time.sleep(attempt * 2)
     if not index.is_file():
         raise RuntimeError(f"Missing Angular build at {WEB}")
+    stamp.write_text(build_id, encoding="ascii")
 
 
 def serve(settings, directory, demo, open_browser):

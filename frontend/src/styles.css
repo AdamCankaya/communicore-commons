@@ -193,6 +193,7 @@ main { width: min(1440px, 100%); margin: 0 auto; padding: 0 clamp(22px, 5vw, 70p
   box-shadow: 0 6px 18px rgb(4 9 30 / 16%);
 }
 .notice-error { border-color: #b9635f; background: linear-gradient(100deg, #552c52, #34264f) }
+.notice-demo { border-color: #d1a66b; background: linear-gradient(110deg, rgb(102 67 40 / 90%), rgb(71 48 67 / 92%)) }
 .notice-symbol {
   display: grid;
   width: 34px;
@@ -211,6 +212,13 @@ main { width: min(1440px, 100%); margin: 0 auto; padding: 0 clamp(22px, 5vw, 70p
 }
 .notice-copy strong { color: #fff2d4; font-size: 14px; font-weight: 700 }
 .notice-copy span { color: #e1dfca; font-size: 13px; line-height: 1.45 }
+.connect-button { width: fit-content; margin-top: 7px; padding: 8px 12px; border: 1px solid #d5b178; border-radius: 3px 10px; color: #fff2d4; background: #48395a; cursor: pointer; font: 600 12px var(--mono); }
+.connect-button:hover { background: #5b476d; }
+.connect-help { position: relative; margin: 10px 0 20px; padding: 20px 24px; border: 1px solid #8494b0; border-radius: 4px 14px; background: #182849; color: #e1dfca; }
+.connect-help h2 { margin: 0 0 10px; color: #fff2d4; font: 600 19px var(--display); }
+.connect-help p { max-width: 850px; line-height: 1.6; }
+.connect-help code, .connect-help kbd { padding: 2px 5px; border-radius: 4px; background: #101a32; color: #d5b178; }
+.connect-help-close { position: absolute; top: 10px; right: 14px; border: 0; color: #e1dfca; background: transparent; font-size: 22px; cursor: pointer; }
 .quiet-button {
   padding: 10px 12px;
   border: 1px solid #8494b0;

@@ -42,6 +42,20 @@ def frame(sequence, kind, data):
 
 
 def create_app(config, directory: Path, demo=False):
+    # Demo mode is isolated from the user's saved project and telemetry paths.
+    # It uses only bundled assets and an in-memory workspace/bindings database.
+    if demo:
+        bundled_rosters = {ROOT / name for name in
+                           ("agents.roster.json", "agents.pavilion.roster.json", "agents.basil.roster.json")}
+        selected_roster = config.roster if config.roster in bundled_rosters else ROOT / "agents.roster.json"
+        config = replace(
+            config,
+            roster=selected_roster,
+            avatars=ROOT / "assets/avatars",
+            codex_paths=[],
+            idea_paths=[],
+            workspaces=[Path(ROOT.anchor) / "CommuniCore Demo" / "Studio"],
+        )
     choices = {
         key: replace(config, roster=ROOT / filename, avatars=ROOT / "assets/avatars")
         for key, filename in (("classic", "agents.roster.json"), ("pavilion", "agents.pavilion.roster.json"),
@@ -51,13 +65,16 @@ def create_app(config, directory: Path, demo=False):
                    if (candidate.roster, candidate.avatars) == (config.roster, config.avatars)), "custom")
     if active == "custom":
         choices["custom"] = config
-    else:
+    elif not demo:
         # A CLI preset must not displace a custom profile pinned by a project.
         saved = load_config(config.source)
         if not any((saved.roster, saved.avatars) == (c.roster, c.avatars) for c in choices.values()):
             choices["custom"] = saved
-    overrides, named = load_settings(config)
-    choices.update(named)
+    if demo:
+        overrides, named = {}, {}
+    else:
+        overrides, named = load_settings(config)
+        choices.update(named)
 
     def load_profiles(default, assigned):
         profiles = {}
@@ -110,14 +127,11 @@ def create_app(config, directory: Path, demo=False):
     async def watch():
         nonlocal watcher_error
         events = list(replay(FIXTURE)) if demo else []
-        index = 0
+        index = 1 if demo else 0
         paths = []
         next_scan = 0
         while True:
             try:
-                if demo and not config.workspaces:
-                    await asyncio.sleep(1)
-                    continue
                 if demo:
                     item = events[index % len(events)]
                     engine.ingest(dict(item, workspace=str(config.workspaces[0]),
@@ -143,6 +157,11 @@ def create_app(config, directory: Path, demo=False):
         bindings = Bindings(":memory:" if demo else directory / "bindings.sqlite")
         engine = Engine(config, bindings, [p["id"] for p in people], publish)
         configure()
+        if demo:
+            events = list(replay(FIXTURE))
+            if events:
+                engine.ingest(dict(events[0], workspace=str(config.workspaces[0]),
+                                   ts=datetime.now(UTC).isoformat()))
         worker = asyncio.create_task(watch())
         try:
             yield
@@ -197,7 +216,8 @@ def create_app(config, directory: Path, demo=False):
 
     @app.get("/api/config")
     async def summary():
-        return dict(stale_timeout=config.stale_timeout, history_cap=config.history_cap, replay=demo)
+        return dict(stale_timeout=config.stale_timeout, history_cap=config.history_cap,
+                    replay=demo, demo=demo)
 
     @app.get("/api/diagnostics")
     async def diagnostics():
@@ -241,8 +261,10 @@ def create_app(config, directory: Path, demo=False):
             key = overrides.get(root, active)
             count = sum(s["workspace"] == label and s["status"] in ("thinking", "tool") for s in states)
             projects.append(dict(id=project_id(root), label=label, roster=key, inherits=root not in overrides,
-                                 active=count, available=root.is_dir(), personas=public_members(profiles[key][0])))
-        return dict(projects=projects, choices=list(choices), default_roster=active, replay=demo)
+                                 active=count, available=True if demo else root.is_dir(),
+                                 personas=public_members(profiles[key][0])))
+        return dict(projects=projects, choices=list(choices), default_roster=active,
+                    replay=demo, demo=demo)
 
     def apply_settings(key, roots, assigned, *, persist):
         nonlocal config, active, people, overrides, profiles
@@ -292,6 +314,15 @@ def create_app(config, directory: Path, demo=False):
     async def add_project(request: Request):
         data = await body(request)
         value = data.get("path")
+        if demo:
+            # Accept a display name only. Never resolve or inspect a user's path.
+            if not isinstance(value, str) or not value.strip() or len(value.strip()) > 80:
+                raise HTTPException(422, "Enter a demo project name.")
+            label = value.strip().replace("/", " ").replace(chr(92), " ").strip()
+            root = Path(ROOT.anchor) / "CommuniCore Demo" / label
+            if root in config.workspaces:
+                raise HTTPException(409, "Project already added.")
+            return update_project([*config.workspaces, root], root, data.get("roster", ""))
         try:
             if (not isinstance(value, str) or value.startswith(("//", chr(92) * 2))
                     or not Path(value).is_absolute()):
@@ -321,6 +352,8 @@ def create_app(config, directory: Path, demo=False):
 
     @app.post("/api/ingest")
     async def ingest(request: Request):
+        if demo:
+            raise HTTPException(401)
         raw = await body(request)
         if not all(isinstance(raw.get(k), str) and raw[k].strip()
                    for k in ("workspace", "runtime_id", "status")):

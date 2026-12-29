@@ -1,4 +1,4 @@
-// Run after npm ci and npm run build in frontend. Starts its own isolated replay.
+// Run after npm ci and npm run build in frontend. Starts its own isolated demo.
 const { chromium } = require('../frontend/node_modules/@playwright/test');
 const { default: AxeBuilder } = require('../frontend/node_modules/@axe-core/playwright');
 const { spawn } = require('node:child_process');
@@ -28,23 +28,28 @@ with socket.socket() as sock:
   try {
     const lines = require('node:readline').createInterface({ input: daemon.stdout });
     const port = (await lines[Symbol.asyncIterator]().next()).value;
-    assert(Number(port) > 0, 'Replay did not start');
+    assert(Number(port) > 0, 'Demo Mode did not start');
     const url = 'http://127.0.0.1:' + port;
     let ready = false;
     for (let i = 0; i < 120; i++) {
-      if (daemon.exitCode !== null) throw Error('Replay exited.');
+      if (daemon.exitCode !== null) throw Error('Demo Mode exited.');
       const response = await fetch(url + '/api/config').catch(() => null);
       if (response?.ok && (await response.json()).replay) { ready = true; break; }
       await pause(250);
     }
     assert(ready, 'Daemon readiness timed out');
-    browser = await chromium.launch();
+    browser = await chromium.launch({ channel: process.env.PW_CHANNEL || undefined });
     const context = await browser.newContext({ viewport: { width: 1280, height: 900 } });
     const page = await context.newPage();
     const errors = [];
     page.on('pageerror', error => errors.push(error.message));
     await page.goto(url, { waitUntil: 'domcontentloaded' });
     await page.waitForSelector('article', { timeout: 10000 });
+    await page.getByText('Demo Mode · Simulated activity').waitFor();
+    assert.equal(await page.getByRole('button', { name: 'Connect My Agents' }).count(), 1);
+    await page.getByRole('button', { name: 'Connect My Agents' }).click();
+    await page.getByText(/Stop Demo Mode from the terminal/).waitFor();
+    await page.getByRole('button', { name: 'Close connection instructions' }).click();
     await pause(1800);
     const cards = page.locator('article');
     console.log((await page.locator('main').innerText()).slice(0, 510));
@@ -87,26 +92,10 @@ with socket.socket() as sock:
     await picker.selectOption('classic');
     await page.locator('article').filter({hasText: 'Mira Sol'}).waitFor();
     await page.setViewportSize({width: 1280, height: 900});
-    await page.locator('.project-add input').fill(path.join(root, 'tests'));
-    await page.locator('.project-add select').selectOption('pavilion');
-    await page.getByRole('button', { name: 'Add project' }).click();
-    await page.waitForFunction(() => document.querySelectorAll('article').length === 16);
-    const added = page.locator('.project-row').filter({hasText: 'tests'});
-    await added.locator('.project-focus').click();
-    await page.locator('article').filter({hasText: 'Skipper'}).waitFor();
-    assert.equal(await cards.count(), 8);
-    await added.locator('select').selectOption('basil');
-    await page.locator('article').filter({hasText: 'Iris'}).waitFor();
-    await page.locator('article img').evaluateAll(images => Promise.all(images.map(i => i.decode())));
-    await added.locator('select').selectOption('classic');
-    await page.locator('article').filter({hasText: 'Mira Sol'}).waitFor();
-    page.once('dialog', dialog => dialog.accept());
-    await added.locator('.remove-project').click();
-    await added.waitFor({state: 'detached'});
-    assert.equal(await cards.count(), 8);
+    await page.getByText('This activity uses a fictional project').waitFor();
     assert.deepEqual(errors, []);
     assert.deepEqual(failures, []);
-    console.log('Live replay, portraits, keyboard and axe checks passed.');
+    console.log('Demo Mode, portraits, keyboard and axe checks passed.');
   } finally {
     await browser?.close();
     if (daemon.exitCode === null) {

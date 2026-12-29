@@ -31,7 +31,7 @@ import { RosterPicker } from "./roster-picker";
         <span class="eyebrow">LOCAL AGENT TELEMETRY <span aria-hidden="true">/</span> MULTI PROJECT</span
         ><span class="connection" [class.offline]="!stream.connected()"
           ><i aria-hidden="true"></i
-          >{{ stream.connected() ? "Live connection" : "Reconnecting" }}</span
+          >{{ stream.connected() ? "Connected" : "Disconnected" }}</span
         >
       </div>
     </header>
@@ -55,17 +55,25 @@ import { RosterPicker } from "./roster-picker";
       <section
         class="notice"
         [class.notice-error]="!stream.connected()"
+        [class.notice-demo]="workspacePayload()?.replay"
         aria-label="Connection and diagnostics"
       >
         <span class="notice-symbol" aria-hidden="true">{{
           stream.connected() ? "◈" : "!"
         }}</span>
         <div class="notice-copy">
-          <strong>{{
-            stream.connected()
-              ? "Connected to your local Commons"
-              : "Live updates paused"
-          }}</strong><span aria-live="polite">{{ warning() }}</span>
+          @if (workspacePayload()?.replay) {
+            <strong>Demo Mode · Simulated activity</strong>
+            <span>Fictional agent activity is playing locally. {{ stream.connected() ? "Connected to the local demo." : "Disconnected from the local demo." }}</span>
+          } @else if (workspacePayload()) {
+            <strong>{{ stream.connected() ? "Live Mode · Connected" : "Live Mode · Disconnected" }}</strong>
+            <span aria-live="polite">{{ warning() }}</span>
+          } @else {
+            <strong>Waiting for workspace information</strong>
+          }
+          @if (workspacePayload()?.replay) {
+            <button class="connect-button" (click)="showConnectHelp.set(!showConnectHelp())">Connect My Agents</button>
+          }
         </div>
         <cc-roster-picker />
         <button class="quiet-button" (click)="reload()" [disabled]="busy()">
@@ -73,6 +81,22 @@ import { RosterPicker } from "./roster-picker";
           <span aria-hidden="true">↻</span>
         </button>
       </section>
+      @if (workspacePayload()?.replay && showConnectHelp()) {
+        <section class="connect-help" aria-label="Connect your agents">
+          <button class="connect-help-close" (click)="showConnectHelp.set(false)" aria-label="Close connection instructions">×</button>
+          <h2>Connect your agents</h2>
+          <p>Stop Demo Mode from the terminal where it is running with <kbd>Ctrl+C</kbd>. Then start CommuniCore with <code>Start-CommuniCore.bat</code> on Windows or <code>sh start.sh</code> on macOS or Linux. Choose your Codex session and project folders during setup.</p>
+          <p>Demo activity is simulated. Live Mode reads events from the sources you configure.</p>
+        </section>
+      }
+      @if (workspacePayload()?.replay) {
+        <section class="project-manager demo-project-note" aria-label="Demo project">
+          <div class="project-heading">
+            <div><div class="eyebrow">DEMO PROJECT</div><h2>Fictional activity</h2></div>
+          </div>
+          <p>This activity uses a fictional project and cannot monitor or change your real project folders. Choose <strong>Connect My Agents</strong> above to start live setup.</p>
+        </section>
+      } @else {
       <section class="project-manager" aria-labelledby="projects-title">
         <div class="project-heading">
           <div><div class="eyebrow">MONITORED PROJECTS</div><h2 id="projects-title">Workspace roster assignments</h2></div>
@@ -109,6 +133,7 @@ import { RosterPicker } from "./roster-picker";
         <p class="sr-only" aria-live="polite">{{ projectMessage() }}</p>
         @if (projectError()) { <p role="alert" class="project-error">{{ projectError() }}</p> }
       </section>
+      }
       <nav class="filters" aria-label="Filter characters">
         <div class="filter-group" role="group" aria-label="Character status">
           @for (f of filters; track f.id) {
@@ -341,6 +366,7 @@ export class AppComponent implements OnInit {
   readonly projectBusy = signal(false);
   readonly projectMessage = signal("");
   readonly projectError = signal("");
+  readonly showConnectHelp = signal(false);
   readonly projects = computed(() => {
     const live = Object.values(this.store.live());
     return (this.workspacePayload()?.projects ?? []).map(project => ({
@@ -418,8 +444,6 @@ export class AppComponent implements OnInit {
     this.api.config().subscribe({
       next: (c) => {
         this.store.setHistoryCap(c.history_cap);
-        if (c.replay)
-          this.warning.set("Fixture replay is running on the local daemon.");
         this.stream.connect();
       },
       error: () => this.stream.connect(),

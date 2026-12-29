@@ -1,6 +1,12 @@
-# CommuniCore Commons 0.2-alpha testing checklist
+# CommuniCore Commons 0.3-alpha testing checklist
 
-The Python suite, Angular unit tests, production build and Chromium replay checks passed on the development machine. The PowerShell and Unix scripts passed syntax checks. The items below still need hands-on verification. Mark an item complete only after recording the platform, versions and outcome.
+Record the platform, versions and outcome for each check.
+
+## Demo Mode and installation
+
+- [ ] Extract the release archive without Node installed and launch Demo Mode. Interrupt a Python download and confirm retry and repair.
+- [ ] Confirm both demo and replay show fictional activity. Open two tabs, restart in Live Mode and verify neither tab retains simulated events.
+- [ ] Follow the illustrated README from a fresh download and verify assignment persistence after restarting Live Mode.
 
 ## Live IntelliJ and Codex Astra 6.3
 
@@ -14,7 +20,7 @@ The Python suite, Angular unit tests, production build and Chromium replay check
 
 - [ ] Add two projects, pin different rosters, and restart in live mode. Verify the saved choices and independent character assignments in both tabs.
 - [ ] Start a new named conversation with a matching roster title. Verify its character, then manually reassign it and check that the new assignment survives restart.
-- [ ] Remove the last monitored project and verify that new events are ignored until a project is added. Confirm that replay edits leave live settings unchanged.
+- [ ] Remove the last monitored project and verify that new events are ignored until a project is added. Confirm that Demo Mode edits leave live settings unchanged.
 
 ## First launch and shutdown
 

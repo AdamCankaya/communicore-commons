@@ -2,11 +2,12 @@
 
 ## 0.3-alpha-SNAPSHOT (unreleased)
 
-Planned for this release
+In progress
 
-- Rename Replay to Demo Mode and keep a simulated activity banner visible throughout the demo.
+- Renamed Replay to Demo Mode and added a simulated activity banner visible throughout the demo.
 - Use fictional projects for demos and keep simulated activity separate from live workspaces.
 - Improve startup checks and recover from interrupted dependency downloads.
+- Added an illustrated setup guide and a release archive with a prebuilt dashboard.
 
 ## 0.2-alpha (2026-12-28)
 

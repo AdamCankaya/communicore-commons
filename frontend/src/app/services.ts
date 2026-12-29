@@ -172,6 +172,7 @@ export class AgentStreamService {
   private source?: EventSource;
   private stopped = false;
   private retry = 1000;
+  private recovering = false;
   private messages = new Subject<Live>();
   private snapshots = new Subject<Live[]>();
   private rosterUpdates = new Subject<Persona[]>();
@@ -180,27 +181,6 @@ export class AgentStreamService {
   readonly snapshotEvents = this.snapshots.asObservable();
   readonly rosterEvents = this.rosterUpdates.asObservable();
   readonly workspaceEvents = this.workspaceUpdates.asObservable();
-  replay(): void {
-    this.stopped = true;
-    this.source?.close();
-    this.connected.set(true);
-    fetch("/sample_events.jsonl")
-      .then((r) => {
-        if (!r.ok) throw new Error("Replay fixture unavailable");
-        return r.text();
-      })
-      .then((body) => {
-        for (const line of body.split(/\r?\n/)) {
-          if (!line.trim()) continue;
-          try {
-            this.messages.next(JSON.parse(line) as Live);
-          } catch {
-            /* Skip malformed fixture lines. */
-          }
-        }
-      })
-      .catch(() => this.connected.set(false));
-  }
   connect(): void {
     this.stopped = false;
     this.open();
@@ -215,10 +195,15 @@ export class AgentStreamService {
     const source = new EventSource("/api/events");
     this.source = source;
     source.onopen = () => {
+      if (this.recovering) {
+        window.location.reload();
+        return;
+      }
       this.connected.set(true);
       this.retry = 1000;
     };
     source.onerror = () => {
+      if (this.connected()) this.recovering = true;
       this.connected.set(false);
       source.close();
       if (!this.stopped) {
