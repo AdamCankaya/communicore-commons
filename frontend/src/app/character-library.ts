@@ -5,6 +5,7 @@ import {
   input,
   output,
   signal,
+  OnDestroy,
 } from "@angular/core";
 import { projectDisplayName } from "./project-label";
 import { LibraryPayload, Live, Persona, Project, Team } from "./models";
@@ -12,8 +13,15 @@ import { AnimatedAvatarComponent } from "./animated-avatar";
 import {
   animationPresets,
   AnimationPresetId,
+  AnimationStatus,
+  effectsFor,
+  inheritedEffect,
+  animationEffects,
   normalizePreset,
+  normalizeOverrides,
 } from "./avatar-animation";
+import { AnimationPreviewController } from "./animation-preview";
+import { AnimationOverrides } from "./models";
 
 interface CharacterDraft {
   id?: string;
@@ -24,6 +32,7 @@ interface CharacterDraft {
   roles: string;
   portrait: string;
   preset: AnimationPresetId;
+  overrides: AnimationOverrides;
 }
 
 @Component({
@@ -32,7 +41,7 @@ interface CharacterDraft {
   imports: [AnimatedAvatarComponent],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
-    <div class="library-backdrop" (click)="close.emit()">
+    <div class="library-backdrop" (click)="cancelCharacterEdit(); close.emit()">
       <section
         class="library"
         role="dialog"
@@ -50,7 +59,7 @@ interface CharacterDraft {
             type="button"
             class="icon-button"
             aria-label="Close character library"
-            (click)="close.emit()"
+            (click)="cancelCharacterEdit(); close.emit()"
           >
             ×
           </button>
@@ -62,13 +71,13 @@ interface CharacterDraft {
           <button
             type="button"
             [class.selected]="tab() === 'characters'"
-            (click)="tab.set('characters')"
+            (click)="setTab('characters')"
           >
             Characters <span>{{ library().characters.length }}</span></button
           ><button
             type="button"
             [class.selected]="tab() === 'teams'"
-            (click)="tab.set('teams')"
+            (click)="setTab('teams')"
           >
             Teams <span>{{ library().teams.length }}</span>
           </button>
@@ -184,7 +193,7 @@ interface CharacterDraft {
                 <button
                   type="button"
                   class="text-button"
-                  (click)="editingCharacter.set(null)"
+                  (click)="cancelCharacterEdit()"
                 >
                   Cancel
                 </button>
@@ -270,7 +279,13 @@ interface CharacterDraft {
                     [status]="previewStatus()"
                     [preset]="editingCharacter()?.preset || 'classic'"
                     [replay]="previewReplay()"
+                    [overrides]="editingCharacter()?.overrides || {}"
+                    [paused]="previewPaused()"
                   />
+                  <div class="preview-caption" role="status">
+                    <strong>{{ previewStatus() === "tool" ? "Using Tool" : previewStatus() }} &middot; {{ previewEffect().name }}</strong>
+                    <span>{{ previewEffect().description }}</span>
+                  </div>
                 </div>
                 <div
                   class="preview-controls"
@@ -282,15 +297,9 @@ interface CharacterDraft {
                       type="button"
                       [attr.aria-pressed]="previewStatus() === state"
                       [class.active]="previewStatus() === state"
-                      (click)="previewStatus.set(state)"
+                      (click)="selectPreviewState(state)"
                     >
-                      {{
-                        state === "stale"
-                          ? "Stale · Idle"
-                          : state === "tool"
-                            ? "Using Tool"
-                            : state
-                      }}
+                      {{ state === "tool" ? "Using Tool" : state }}
                     </button>
                   }
                   <button
@@ -303,6 +312,112 @@ interface CharacterDraft {
                     Replay
                   </button>
                 </div>
+                <div
+                  class="preview-sequences"
+                  role="group"
+                  aria-label="Preview sequences"
+                >
+                  <button
+                    type="button"
+                    (click)="playPreviewSequence('lifecycle')"
+                  >
+                    Play lifecycle
+                  </button>
+                  <button type="button" (click)="playPreviewSequence('error')">
+                    Play error scenario
+                  </button>
+                  <button type="button" (click)="togglePreviewPause()">
+                    {{ previewPaused() ? "Resume preview" : "Pause preview" }}
+                  </button>
+                  <span class="sr-only" aria-live="polite">{{
+                    preview.running()
+                      ? "Preview sequence running"
+                      : "Preview sequence stopped"
+                  }}</span>
+                </div>
+                <button
+                  type="button"
+                  class="customize-toggle"
+                  [attr.aria-expanded]="customizeAnimations()"
+                  (click)="toggleCustomizeAnimations()"
+                >
+                  Customize individual animations
+                </button>
+                <p class="animation-description">
+                  Inherited effects follow the preset. Choose an effect to
+                  customize one state. No animation keeps that state still.
+                  @if (editingCharacter()?.preset === "static") {
+                    Static pauses every effect and keeps your choices.
+                  }
+                  @if (animationDirty()) {
+                    <span role="status">Unsaved animation changes</span>
+                  }
+                </p>
+                @if (customizeAnimations()) {
+                  <div
+                    class="state-customizations"
+                    aria-label="Customize individual animations"
+                  >
+                    <div class="animation-row animation-row-head">
+                      <span>State</span><span>Animation and preview</span>
+                    </div>
+                    @for (state of previewStates; track state) {
+                      <div class="animation-row">
+                        <strong>{{
+                          state === "tool" ? "Using Tool" : state
+                        }}</strong>
+                        <div class="animation-choice">
+                          <select
+                            [attr.aria-label]="state + ' animation'"
+                            [value]="
+                              editingCharacter()?.overrides[state] || 'inherit'
+                            "
+                            (change)="
+                              setStateEffect(state, $any($event.target).value)
+                            "
+                          >
+                            <option value="inherit">
+                              Inherit &mdash;
+                              {{
+                                inheritedEffect(
+                                  editingCharacter()?.preset || "classic",
+                                  state
+                                ).name
+                              }}
+                            </option>
+                            @for (
+                              effect of effectsFor(state);
+                              track effect.id
+                            ) {
+                              <option [value]="effect.id">
+                                {{ effect.name }}
+                              </option>
+                            }
+                          </select>
+                          <button type="button" aria-label="Play {{ state }} animation" (click)="playState(state)">
+                            Play
+                          </button>
+                          @if (editingCharacter()?.overrides[state]) {
+                            <button
+                              type="button"
+                              aria-label="Reset {{ state }} animation"
+                              (click)="resetStateEffect(state)"
+                            >
+                              Reset
+                            </button>
+                          }
+                        </div>
+                      </div>
+                    }
+                    <button
+                      type="button"
+                      (click)="resetAllEffects()"
+                      [disabled]="!hasOverrides()"
+                    >
+                      Reset all overrides
+                    </button>
+                  </div>
+                }
               </section>
               @if (formError()) {
                 <p class="library-error" role="alert">{{ formError() }}</p>
@@ -578,18 +693,41 @@ interface CharacterDraft {
   `,
   styleUrl: "./character-library.css",
 })
-export class CharacterLibraryComponent {
+export class CharacterLibraryComponent implements OnDestroy {
   readonly presets = animationPresets;
-  readonly previewStates = [
+  readonly previewStates: readonly AnimationStatus[] = [
     "idle",
     "thinking",
     "tool",
     "done",
     "error",
-    "stale",
-  ] as const;
-  readonly previewStatus = signal<(typeof this.previewStates)[number]>("idle");
+  ];
+  readonly previewStatus = signal<AnimationStatus>("idle");
+  readonly effectsFor = effectsFor;
+  readonly inheritedEffect = inheritedEffect;
+  readonly customizeAnimations = signal(false);
+  readonly preview = new AnimationPreviewController((state) => {
+    this.previewStatus.set(state);
+  });
+  readonly previewPaused = this.preview.paused;
   readonly previewReplay = signal(0);
+  readonly previewEffect = computed(() => {
+    const state = this.previewStatus();
+    const draft = this.editingCharacter();
+    const effect = draft?.preset !== "static" && animationEffects.find(e => e.id === draft?.overrides[state]);
+    return effect || inheritedEffect(draft?.preset ?? "classic", state);
+  });
+  readonly hasOverrides = computed(
+    () => Object.keys(this.editingCharacter()?.overrides ?? {}).length > 0,
+  );
+  readonly animationDirty = computed(() => {
+    const draft = this.editingCharacter();
+    if (!draft) return false;
+    const saved = this.library().characters.find(person => person.id === draft.id)?.animation;
+    const original = normalizeOverrides(saved?.overrides);
+    return normalizePreset(saved?.preset) !== draft.preset ||
+      this.previewStates.some(state => draft.overrides[state] !== original[state]);
+  });
   readonly presetDescription = computed(
     () =>
       this.presets.find(
@@ -617,6 +755,13 @@ export class CharacterLibraryComponent {
   readonly save = output<Record<string, unknown>>();
   readonly close = output<void>();
   readonly tab = signal<"characters" | "teams">("characters");
+  setTab(tab: "characters" | "teams"): void {
+    this.preview.stop();
+    this.tab.set(tab);
+  }
+  ngOnDestroy(): void {
+    this.preview.stop();
+  }
   readonly search = signal("");
   readonly theme = signal("all");
   readonly selectedId = signal<string | null>(null);
@@ -727,6 +872,7 @@ export class CharacterLibraryComponent {
     this.editingTeam.set({ ...draft, members });
   }
   completeSave(): void {
+    this.preview.stop();
     this.editingCharacter.set(null);
     this.editingTeam.set(null);
     this.formError.set("");
@@ -767,7 +913,7 @@ export class CharacterLibraryComponent {
   }
   newTeam() {
     this.focusEditor();
-    this.tab.set("teams");
+    this.setTab("teams");
     this.editingTeam.set({ id: "", name: "", builtin: false, members: [] });
   }
   createTeam(event: Event) {
@@ -791,6 +937,7 @@ export class CharacterLibraryComponent {
     });
   }
   newCharacter() {
+    this.preview.stop();
     this.formError.set("");
     this.focusEditor();
     this.previewStatus.set("idle");
@@ -803,9 +950,11 @@ export class CharacterLibraryComponent {
       roles: "",
       portrait: "",
       preset: "classic",
+      overrides: {},
     });
   }
   editCharacter(person: Persona) {
+    this.preview.stop();
     this.formError.set("");
     this.focusEditor();
     this.previewStatus.set("idle");
@@ -819,15 +968,68 @@ export class CharacterLibraryComponent {
       roles: (person.role_tags || []).join(", "),
       portrait: "",
       preset: normalizePreset(person.animation?.preset),
+      overrides: normalizeOverrides(person.animation?.overrides),
     });
   }
   patchCharacter(key: keyof CharacterDraft, value: string) {
     const d = this.editingCharacter();
     if (d) {
+      if (key === "preset") this.preview.stop();
       this.editingCharacter.set({ ...d, [key]: value });
-      if (key === "preset" && ["done", "error"].includes(this.previewStatus()))
+      if (
+        key === "preset" &&
+        ["done", "error"].includes(this.previewStatus()) &&
+        !this.preview.running()
+      )
         this.replayPreview();
     }
+  }
+  selectPreviewState(state: AnimationStatus): void {
+    this.preview.stop();
+    this.previewStatus.set(state);
+  }
+  playState(state: AnimationStatus): void {
+    const sameState = this.previewStatus() === state;
+    this.selectPreviewState(state);
+    if (sameState) this.replayPreview();
+  }
+  toggleCustomizeAnimations(): void {
+    this.customizeAnimations.update((value) => !value);
+  }
+  effectFor(state: AnimationStatus): string {
+    const override = this.editingCharacter()?.overrides[state];
+    return (
+      override ??
+      inheritedEffect(this.editingCharacter()?.preset ?? "classic", state).id
+    );
+  }
+  setStateEffect(state: AnimationStatus, value: string): void {
+    const draft = this.editingCharacter();
+    if (!draft) return;
+    this.preview.stop();
+    const overrides = { ...draft.overrides };
+    if (value === "inherit") delete overrides[state];
+    else if (effectsFor(state).some(effect => effect.id === value)) overrides[state] = value;
+    else return;
+    this.editingCharacter.set({ ...draft, overrides });
+    if (this.previewStatus() === state && (state === "done" || state === "error"))
+      this.previewReplay.update((v) => v + 1);
+  }
+  resetStateEffect(state: AnimationStatus): void {
+    this.setStateEffect(state, "inherit");
+  }
+  resetAllEffects(): void {
+    const draft = this.editingCharacter();
+    if (!draft) return;
+    this.preview.stop();
+    this.editingCharacter.set({ ...draft, overrides: {} });
+    if (["done", "error"].includes(this.previewStatus())) this.replayPreview();
+  }
+  playPreviewSequence(kind: "lifecycle" | "error"): void {
+    this.preview.start(kind);
+  }
+  togglePreviewPause(): void {
+    this.preview.toggle();
   }
   async readPortrait(event: Event) {
     const file = (event.target as HTMLInputElement).files?.[0];
@@ -868,11 +1070,21 @@ export class CharacterLibraryComponent {
         .map((v: string) => v.trim())
         .filter(Boolean),
       ...(d.portrait ? { portrait: d.portrait } : {}),
-      animation: { preset: normalizePreset(d.preset) },
+      animation: {
+        preset: normalizePreset(d.preset),
+        ...(Object.keys(d.overrides).length ? { overrides: d.overrides } : {}),
+      },
     });
+    this.preview.stop();
     this.editingCharacter.set(null);
   }
   replayPreview() {
+    this.preview.stop();
     this.previewReplay.update((value) => value + 1);
+  }
+  cancelCharacterEdit(): void {
+    this.preview.stop();
+    this.editingCharacter.set(null);
+    this.previewStatus.set("idle");
   }
 }

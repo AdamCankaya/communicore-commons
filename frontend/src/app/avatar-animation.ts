@@ -1,4 +1,7 @@
-import { Status } from "./models";
+import { AnimationOverrides, Status } from "./models";
+import type { EffectiveMotion } from "./motion-preference";
+import { compatibleEffect, displayStates, inheritedEffect, noAnimation } from "./animation-effects";
+export { animationEffects, effectsFor, inheritedEffect, normalizeOverrides } from "./animation-effects";
 
 export type AnimationStatus = Exclude<Status, "stale">;
 export type AvatarEffect = AnimationStatus | "still";
@@ -150,6 +153,28 @@ export function resolveAnimation(
     defaultPreset[normalized] ??
     defaultPreset.idle
   );
+}
+
+/** Resolve the visual effect independently of whether a transition has occurred. */
+export function resolveMovement(
+  status: Status | undefined,
+  characterId: string,
+  preset: string | undefined,
+  overrides: AnimationOverrides | undefined,
+  motion: EffectiveMotion,
+) {
+  const state = !status || status === "stale" ? "idle" : status;
+  const base = resolvePreset(preset);
+  const still = { effect: "still" as const, animation: noAnimation, custom: false, duration: 0 };
+  if (motion === "off" || base.id === "static" || !displayStates.includes(state)) return still;
+  const custom = overrides && Object.hasOwn(overrides, state)
+    ? compatibleEffect(state, overrides[state]) : undefined;
+  const effect = custom ? state : resolveAnimation(state, characterId, base.id).effect;
+  if (effect === "still") return still;
+  const animation = custom ?? inheritedEffect(base.id, effect);
+  if (animation.behavior === "still") return still;
+  const duration = motion === "subtle" ? animation.subtleMs : animation.durationMs;
+  return { effect, animation, custom: !!custom, duration };
 }
 
 /** Stable negative delay spreads looping avatars across their cycle. */

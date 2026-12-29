@@ -80,7 +80,7 @@ with socket.socket() as sock:
     for (const id of ['classic', 'energetic', 'calm', 'robotic', 'botanical', 'cosmic', 'static']) {
       await selector.selectOption(id);
       await preview.locator('.preset-' + id).waitFor({ timeout: 3000 });
-      for (const [index, status] of ['idle', 'thinking', 'tool', 'done', 'error', 'idle'].entries()) {
+      for (const [index, status] of ['idle', 'thinking', 'tool', 'done', 'error'].entries()) {
         await states.nth(index).click();
         await preview.locator('.status-orbit.' + status).waitFor({timeout: 3000});
         if (status === 'done') await editor.getByRole('button', {name: 'Replay'}).click();
@@ -92,6 +92,57 @@ with socket.socket() as sock:
         }
       }
     }
+    await page.setViewportSize({width: 1280, height: 1350});
+    await selector.selectOption('botanical');
+    await editor.locator('.customize-toggle').press('Enter');
+    const panel = editor.locator('.state-customizations');
+    await panel.waitFor({timeout: 3000});
+    const choices = panel.locator('select');
+    assert.equal(await choices.count(), 5);
+    failures.push(...await audit());
+    const screenshot = async suffix => {
+      if (process.env.PRESET_SCREENSHOTS) {
+        await editor.screenshot({path: process.env.PRESET_SCREENSHOTS + '-' + suffix + '.png'});
+      }
+    };
+    // Exercise every compatible option against actual browser keyframes.
+    const properties = require('../schemas/agents.roster.schema.json').items.properties.animation.properties.overrides.properties;
+    for (const [index, state] of Object.keys(properties).entries()) {
+      const choice = choices.nth(index);
+      const ids = await choice.locator('option').evaluateAll(opts => opts.map(o => o.value));
+      assert.deepEqual(ids.sort(), ['inherit', ...properties[state].enum].sort());
+      await states.nth(index).click();
+      for (const id of properties[state].enum) {
+        await choice.selectOption(id);
+        await preview.locator('.fx-' + id).waitFor({timeout: 2500});
+        const animations = await animationNames();
+        assert.equal(animations.length > 0, id !== 'none', state + ' / ' + id);
+      }
+      await choice.selectOption('inherit');
+    }
+    await choices.nth(3).selectOption('star-burst');
+    await selector.selectOption('cosmic');
+    assert.equal(await choices.nth(3).inputValue(), 'star-burst');
+    await selector.selectOption('botanical');
+    await editor.getByRole('button', {name:'Play lifecycle'}).click();
+    const waitState = status => preview.locator('.status-orbit.' + status).waitFor({timeout: 4500});
+    await waitState('thinking');
+    await editor.getByRole('button', {name:'Pause preview'}).click();
+    assert(await preview.evaluate(el => el.getAnimations({subtree:true}).every(a => a.playState === 'paused')));
+    await editor.getByRole('button', {name:'Resume preview'}).click();
+    for (const state of ['tool', 'thinking', 'done']) await waitState(state);
+    await pause(200);
+    await screenshot('sequence');
+    await waitState('idle');
+    await editor.getByRole('button', {name:'Play error scenario'}).click();
+    for (const state of ['thinking','tool','error']) await waitState(state);
+    await pause(280);
+    await screenshot('fold');
+    await waitState('idle');
+    await editor.getByRole('button', {name:'Reset all overrides'}).click();
+    await states.nth(3).click();
+    await pause(300);
+    await screenshot('bloom');
     await page.emulateMedia({reducedMotion: 'reduce'});
     await selector.selectOption('cosmic');
     await states.nth(2).click();

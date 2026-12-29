@@ -7,16 +7,44 @@ from .config import Config
 
 
 ANIMATION_PRESETS = frozenset({"classic", "energetic", "calm", "robotic", "botanical", "cosmic", "static"})
+ANIMATION_EFFECTS = {
+    "idle": frozenset({"gentle-breathing", "organic-sway", "floating", "mechanical-movement", "soft-pulse", "none"}),
+    "thinking": frozenset({"thinking-tilt", "bouncing-dots", "soft-pulse", "mechanical-movement", "none"}),
+    "tool": frozenset({"activity-orbit", "scanning-ring", "soft-pulse", "mechanical-movement", "none"}),
+    "done": frozenset({"happy-bounce", "sparkle-burst", "flower-bloom", "star-burst", "mechanical-celebration", "soft-glow", "none"}),
+    "error": frozenset({"gentle-shake", "leaf-fold", "warning-pulse", "none"}),
+}
 
 
-def animation_config(value: object, *, importing: bool = False) -> dict[str, str]:
-    """Only stored content may refer to a preset from a different version."""
-    if isinstance(value, dict) and set(value) == {"preset"} and isinstance(value["preset"], str):
-        if value["preset"] in ANIMATION_PRESETS:
-            return {"preset": value["preset"]}
+def animation_config(value: object, *, importing: bool = False) -> dict:
+    """Validate the closed preset/effect vocabulary and preserve real overrides."""
+    if not isinstance(value, dict) or set(value) - {"preset", "overrides"}:
+        raise ValueError("invalid character animation configuration")
+    preset = value.get("preset")
+    if not isinstance(preset, str):
+        raise ValueError("invalid character animation preset")
+    if preset not in ANIMATION_PRESETS:
         if importing:
-            return {"preset": "classic"}
-    raise ValueError("invalid character animation configuration")
+            preset = "classic"
+        else:
+            raise ValueError("unknown character animation preset")
+    result = {"preset": preset}
+    overrides = value.get("overrides", {})
+    if not isinstance(overrides, dict):
+        if not importing:
+            raise ValueError("animation overrides must be an object")
+        overrides = {}
+    clean = {}
+    for state, effect in overrides.items():
+        valid = isinstance(state, str) and state in ANIMATION_EFFECTS and isinstance(effect, str) and effect in ANIMATION_EFFECTS[state]
+        if not valid:
+            if importing:
+                continue
+            raise ValueError("unknown or incompatible character animation override")
+        clean[state] = effect
+    if clean:
+        result["overrides"] = clean
+    return result
 
 
 def load(config: Config) -> list[dict]:

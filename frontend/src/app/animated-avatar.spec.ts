@@ -52,6 +52,31 @@ describe("AnimatedAvatarComponent", () => {
     expect(frame()).toBe(replayed);
   });
 
+  it("applies overrides to telemetry without replaying on repeated catalog updates", () => {
+    const ref = fixture.componentRef;
+    ref.setInput("preset", "cosmic");
+    ref.setInput("overrides", { thinking: "none", done: "flower-bloom", error: "leaf-fold" });
+    ref.setInput("status", "thinking");
+    expect(frame().classList.contains("effect-still")).toBe(true);
+    expect(frame().classList.contains("decor-star")).toBe(false);
+    ref.setInput("status", "done");
+    const root = frame();
+    expect(root.classList.contains("fx-flower-bloom")).toBe(true);
+    ref.setInput("overrides", { done: "flower-bloom", error: "leaf-fold" });
+    expect(frame()).toBe(root);
+    ref.setInput("status", "error");
+    expect(frame().classList.contains("fx-leaf-fold")).toBe(true);
+    ref.setInput("overrides", { error: "warning-pulse" });
+    expect(frame().classList.contains("effect-still")).toBe(true);
+    ref.setInput("status", "tool");
+    frame();
+    TestBed.inject(MotionPreference).set("off");
+    ref.setInput("status", "error");
+    expect(frame().classList.contains("effect-still")).toBe(true);
+    TestBed.inject(MotionPreference).set("full");
+    expect(frame().classList.contains("effect-still")).toBe(true);
+  });
+
   it("uses the supplied portrait and keeps the stable status indicator", () => {
     fixture.componentRef.setInput("status", "thinking");
     const root = frame();

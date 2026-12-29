@@ -206,9 +206,11 @@ The adapter targets observed rollout fields. It makes no assumption that every I
 | Energetic | Quicker tool activity and a springy bounce |
 | Calm | Slow breathing and a soft completion glow |
 | Robotic | Stepped tilts and a scanning effect |
-| Botanical | Swaying leaves and a flower on completion |
+| Botanical | Organic sway, a flower bloom on completion and folding leaves on error |
 | Cosmic | Floating motion, orbiting particles and stars |
 | Static | Still portrait with status indicators, even on Full |
+
+**Change just one state.** Open **Customize individual animations**. For example, choose Botanical, change Done to Star burst and leave the other rows on Inherit. Use **Play lifecycle** or **Play error scenario** to see the character in action. Reset a row to follow the preset again. Choosing **No animation** keeps that state still even if you switch presets. See the [animation customization guide](docs/animation-customization.md) for controls and examples.
 
 With Classic selected, leave the fictional project running in Demo Mode to preview the effects. Idle portraits breathe gently every five seconds. Stale agents display as Idle. Thinking adds a slight tilt and moving dots. Using Tool adds rhythmic movement and a rotating ring. A transition to Done plays a single bounce with sparkles, and Error plays a short shake with a red pulse. Opening the page or reassigning a character skips these one-time effects. One still portrait is enough, including for custom characters and existing rosters.
 

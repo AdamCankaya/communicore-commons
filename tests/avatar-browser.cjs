@@ -13,6 +13,7 @@ module.exports = async function checkAvatars(browser, url) {
     const saved = await page.request.post(url + '/api/library', {
       headers: { 'X-CommuniCore': '1', Origin: url },
       data: { action: 'character', name: 'Custom avatar', theme: 'Test',
+        animation: {preset: 'botanical', overrides: {thinking: 'bouncing-dots', done: 'star-burst'}},
         portrait: 'data:image/png;base64,' + portrait.toString('base64') }
     });
     assert.equal(saved.ok(), true);
@@ -34,7 +35,22 @@ module.exports = async function checkAvatars(browser, url) {
         }
       };
     });
+    // Use the demo layout with a deterministic snapshot to inspect simultaneous
+    // customizations without sending any status events to the server.
+    people[0].animation = {preset: 'botanical', overrides: {thinking: 'bouncing-dots', done: 'star-burst', error: 'leaf-fold'}};
+    people[1].animation = {preset: 'calm', overrides: {tool: 'scanning-ring'}};
+    people[2].animation = {preset: 'classic', overrides: {idle: 'floating'}};
+    payload.replay = true;
     await page.goto(url);
+    for (const id of ['bouncing-dots', 'scanning-ring', 'floating']) {
+      await page.locator('article .fx-' + id).first().waitFor({timeout: 5000});
+    }
+    if (process.env.PRESET_SCREENSHOTS) {
+      await page.waitForTimeout(1400); // Capture after the staggered card entrance.
+      await page.locator('.roster').screenshot({path: process.env.PRESET_SCREENSHOTS + '-dashboard.png'});
+    }
+    payload.replay = false;
+    await page.reload();
     const avatars = page.locator('article app-animated-avatar');
     const motion = page.getByLabel('Motion preference');
     await avatars.nth(5).waitFor();
@@ -86,6 +102,7 @@ module.exports = async function checkAvatars(browser, url) {
       const update = { ...agents[0], status };
       await page.evaluate(item => window.feed.onmessage({ data: JSON.stringify(item) }), update);
       await avatars.first().locator('.status-orbit.' + status).waitFor();
+      await avatars.first().locator(status === 'done' ? '.fx-star-burst' : '.fx-leaf-fold').waitFor({timeout: 3000});
       await avatars.first().evaluate(async node => {
         const effects = node.getAnimations({subtree:true});
         if (!effects.length) throw Error('Missing transition');

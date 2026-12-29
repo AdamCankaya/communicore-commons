@@ -4,8 +4,10 @@ export function statusLabel(status: string): string {
   if (status === "stale") return "Idle";
   return status === "tool" ? "Using Tool" : status;
 }
+export type AnimationOverrides = Partial<Record<Exclude<Status, "stale">, string>>;
+
 export interface Persona {
-  animation?: { preset: string };
+  animation?: { preset: string; overrides?: AnimationOverrides };
   theme?: string;
   custom?: boolean;
   id: string;

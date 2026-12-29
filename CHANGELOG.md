@@ -2,6 +2,10 @@
 
 ## 0.4-alpha-SNAPSHOT (unreleased)
 
+- Customize Idle, Thinking, Using Tool, Done and Error independently. Each state can follow its preset, use a compatible built-in effect or stay still.
+- Play, pause and resume isolated success and error previews. Reset one state or all overrides before saving.
+- Botanical now blooms on completion and folds its leaves on error. Existing characters, presets and team assignments remain compatible.
+
 - Choose Classic, Energetic, Calm, Robotic, Botanical, Cosmic or Static for each custom character. Existing portraits default to Classic.
 - Preview states and replay completion and error effects in the Character Library without changing agent activity. Dashboard motion preferences apply to previews too.
 - Save a preset with a character in the local library or specify it in a roster. Existing teams and assignments continue to work.

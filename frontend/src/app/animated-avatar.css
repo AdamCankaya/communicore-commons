@@ -131,10 +131,6 @@
 .decor-leaf .decorative i:last-child { bottom: 78%; left: 79%; transform: rotate(-25deg); }
 .decor-leaf.effect-idle .portrait-motion { transform-origin: bottom; animation-name: cc-grow; }
 @keyframes cc-grow { 50% { transform: rotate(2deg) scale(1.035); } }
-.decor-leaf .burst i {
-  width: 6px; height: 6px;
-  box-shadow: 0 -4px #ffb3c8, 4px 0 #ffb3c8, 0 4px #ffb3c8, -4px 0 #ffb3c8;
-}
 .decor-star.effect-idle .portrait-motion { animation-name: cc-float; }
 @keyframes cc-float { 50% { transform: translateY(-4px); } }
 .decor-star .decorative { animation: cc-ring 14s linear var(--stagger) infinite; }
@@ -144,7 +140,7 @@
 }
 .decor-star .decorative i:nth-child(2) { top: 75%; left: 90%; }
 .decor-star .decorative i:last-child { top: 70%; left: 2%; }
-.decor-star .burst i {
+.decor-star .burst i, .fx-star-burst .burst i {
   width: 15px; height: 15px; border-radius: 0;
   clip-path: polygon(50% 0,62% 38%,100% 50%,62% 62%,50% 100%,38% 62%,0 50%,38% 38%);
 }
@@ -153,3 +149,88 @@
 .motion-subtle.effect-idle .portrait-motion { animation-name: cc-breathe-subtle; }
 .document-hidden .decorative { animation-play-state: paused; }
 .motion-off .decorative, .preset-static .decorative { display: none; animation: none; }
+
+/* Explicit overrides use one primitive instead of a preset's composite state.
+   Only the two Botanical transitions share these classes with inherited effects. */
+.effect-custom .portrait-motion {
+  animation-duration: var(--duration);
+  animation-delay: var(--stagger);
+  animation-timing-function: ease-in-out;
+  animation-iteration-count: infinite;
+}
+.fx-gentle-breathing .portrait-motion { animation-name: cc-breathe; }
+.fx-organic-sway .portrait-motion { animation-name: cc-grow; }
+.fx-organic-sway .portrait-motion { transform-origin: bottom; }
+.fx-floating .portrait-motion { animation-name: cc-float; }
+.fx-thinking-tilt .portrait-motion { animation-name: cc-think; }
+.fx-soft-pulse .portrait-motion { animation-name: cc-glow; }
+.fx-mechanical-movement .portrait-motion { animation: cc-mechanical var(--duration) steps(4, end) var(--stagger) infinite; }
+.fx-bouncing-dots .thought-dots { opacity: 1; }
+.fx-bouncing-dots .thought-dots i { animation: cc-dot var(--duration) ease-in-out var(--stagger) infinite; }
+.fx-bouncing-dots .thought-dots i:nth-child(2) { animation-delay: calc(var(--stagger) + 130ms); }
+.fx-bouncing-dots .thought-dots i:last-child { animation-delay: calc(var(--stagger) + 260ms); }
+.fx-activity-orbit::after { border: 2px dashed #67d9d1; animation: cc-ring var(--duration) linear var(--stagger) infinite; }
+.fx-scanning-ring::after { border: 2px dotted #8aece3; border-top: 3px solid #d0fff4; animation: cc-ring var(--duration) steps(12, end) var(--stagger) infinite; }
+
+.fx-happy-bounce .portrait-motion { animation: cc-celebrate var(--duration) cubic-bezier(.2,.75,.25,1); }
+.fx-soft-glow .portrait-motion { animation: cc-glow var(--duration) ease-out; }
+.fx-mechanical-celebration .portrait-motion { animation: cc-celebrate var(--duration) steps(4, end); }
+.fx-mechanical-celebration::after { border: 2px dashed #79dcd2; animation: cc-ring var(--duration) steps(8, end); }
+.fx-gentle-shake .portrait-motion { --shake: 2px; animation: cc-shake var(--duration) ease-in-out; }
+.fx-warning-pulse .burst {
+  border: 2px solid #ff8791; border-radius: 50%;
+  box-shadow: 0 0 12px #fa526d99; opacity: 0;
+  animation: cc-red-pulse var(--duration) ease-out;
+}
+:is(.fx-sparkle-burst, .fx-star-burst, .fx-flower-bloom) .burst i {
+  animation: cc-spark var(--duration) ease-out;
+}
+:is(.fx-sparkle-burst, .fx-star-burst, .fx-flower-bloom) .burst i:nth-child(2) { animation-delay: 60ms; }
+:is(.fx-sparkle-burst, .fx-star-burst, .fx-flower-bloom) .burst i:nth-child(3) { animation-delay: 120ms; }
+:is(.fx-sparkle-burst, .fx-star-burst, .fx-flower-bloom) .burst i:nth-child(4) { animation-delay: 180ms; }
+
+/* Mimosa blossoms and pairs of leaflets hinged along a short stem. */
+.fx-flower-bloom .burst i {
+  animation-name: cc-flower-bloom;
+  width: 7px; height: 7px; background: #fff0bd;
+  box-shadow: 0 -6px #ffc2d1, 5px -3px #f6a9c0, 5px 3px #ffc2d1,
+    0 6px #f6a9c0, -5px 3px #ffc2d1, -5px -3px #f6a9c0, 0 0 8px #ffe2a4;
+}
+.fx-leaf-fold .portrait-motion, .fx-leaf-fold .burst { animation: none; }
+.fx-leaf-fold .decorative { transform: rotate(-38deg); }
+.fx-leaf-fold .decorative i:nth-child(n) {
+  left: 49%; top: 0; width: 2px; height: 12px; border-radius: 2px;
+  background: #62b986; transform: none; opacity: 0;
+  animation: cc-leaf-stem var(--duration) ease;
+}
+.fx-leaf-fold .decorative i:nth-child(2) { top: 7%; animation-delay: 70ms; }
+.fx-leaf-fold .decorative i:nth-child(3) { top: 14%; animation-delay: 140ms; }
+.fx-leaf-fold .decorative i::before, .fx-leaf-fold .decorative i::after {
+  content: ""; position: absolute; bottom: 0; width: 15px; height: 7px;
+  background: linear-gradient(35deg, #4bbb94 48%, #b9efb8 50%);
+  border-radius: 100% 0; transform-origin: left bottom;
+  animation: cc-leaf-fold var(--duration) ease-in-out;
+  animation-delay: inherit;
+}
+.fx-leaf-fold .decorative i::before { --side: -1; }
+@keyframes cc-leaf-stem { 15%, 75% { opacity: 1; } }
+@keyframes cc-leaf-fold {
+  0%, 18%, 100% { transform: scaleX(var(--side, 1)) rotate(-8deg); }
+  55%, 75% { transform: scaleX(var(--side, 1)) rotate(-63deg); }
+}
+@keyframes cc-flower-bloom {
+  0% { opacity: 0; transform: scale(.15) rotate(-35deg); }
+  42% { opacity: 1; transform: scale(1.15) rotate(12deg); }
+  72% { opacity: 1; transform: scale(.92) rotate(-5deg); }
+  100% { opacity: 0; transform: scale(1.1); }
+}
+@keyframes cc-mechanical { 50% { transform: translateY(-2px) rotate(2deg); } }
+.motion-subtle:is(.fx-gentle-breathing, .fx-floating, .fx-organic-sway) .portrait-motion { animation-name: cc-breathe-subtle; }
+.motion-subtle.fx-thinking-tilt .portrait-motion { animation-name: cc-think-subtle; }
+.motion-subtle.fx-gentle-shake .portrait-motion { --shake: 1px; }
+.motion-subtle.fx-mechanical-celebration::after { animation: none; }
+.motion-subtle.fx-leaf-fold .decorative i::before, .motion-subtle.fx-leaf-fold .decorative i::after { animation: none; transform: scaleX(var(--side, 1)); }
+:is(.preview-paused, .document-hidden) *, :is(.preview-paused, .document-hidden)::after,
+:is(.preview-paused, .document-hidden) *::before, :is(.preview-paused, .document-hidden) *::after {
+  animation-play-state: paused !important;
+}

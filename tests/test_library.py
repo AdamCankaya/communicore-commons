@@ -135,13 +135,13 @@ def test_animation_preset_persists_and_unknown_saved_preset_falls_back(tmp_path)
     library = Library(tmp_path)
     library.mutate({"action": "character", "name": "Nova", "theme": "Custom",
                     "personality": "bright", "background": "helper", "role_tags": [],
-                    "animation": {"preset": "botanical"}}, profiles())
+                    "animation": {"preset": "botanical", "overrides": {"done": "flower-bloom", "error": "leaf-fold"}}}, profiles())
     saved = json.loads(library.path.read_text(encoding="utf-8"))
-    assert saved["characters"][0]["animation"] == {"preset": "botanical"}
+    assert saved["characters"][0]["animation"] == {"preset": "botanical", "overrides": {"done": "flower-bloom", "error": "leaf-fold"}}
     saved["characters"][0]["animation"]["preset"] = "future-preset"
     library.path.write_text(json.dumps(saved), encoding="utf-8")
     restored = Library(tmp_path)
-    assert restored.characters(profiles())[-1]["animation"] == {"preset": "classic"}
+    assert restored.characters(profiles())[-1]["animation"] == {"preset": "classic", "overrides": {"done": "flower-bloom", "error": "leaf-fold"}}
 
 
 @pytest.mark.parametrize("animation", [None, "classic", {}, {"preset": "oops"},
@@ -151,3 +151,28 @@ def test_animation_write_rejects_malformed_or_unknown_config(tmp_path, animation
         Library(tmp_path).mutate({"action": "character", "name": "Bad", "theme": "Custom",
                                   "personality": "x", "background": "x", "role_tags": [],
                                   "animation": animation}, profiles())
+
+
+@pytest.mark.parametrize("overrides", [
+    {"done": "gentle-shake"}, {"error": "flower-bloom"}, {"tool": "happy-bounce"},
+    {"unknown": "none"}, {"idle": "remote-url"}, {"done": 3}, ["flower-bloom"],
+])
+def test_animation_write_rejects_invalid_or_incompatible_overrides(tmp_path, overrides):
+    with pytest.raises(ValueError):
+        Library(tmp_path).mutate({"action": "character", "name": "Bad", "theme": "Custom",
+            "personality": "x", "background": "x", "role_tags": [],
+            "animation": {"preset": "botanical", "overrides": overrides}}, profiles())
+
+
+def test_animation_override_removal_restores_inheritance_and_keeps_ids(tmp_path):
+    library = Library(tmp_path)
+    library.mutate({"action": "character", "name": "Nova", "theme": "Custom",
+        "personality": "x", "background": "x", "role_tags": [],
+        "animation": {"preset": "botanical", "overrides": {"done": "flower-bloom"}}}, profiles())
+    person = library.characters(profiles())[-1]
+    library.mutate({"action": "character", "id": person["id"], "name": "Nova", "theme": "Custom",
+        "personality": "x", "background": "x", "role_tags": [],
+        "animation": {"preset": "cosmic", "overrides": {}}}, profiles())
+    restored = library.characters(profiles())[-1]
+    assert restored["id"] == person["id"]
+    assert restored["animation"] == {"preset": "cosmic"}

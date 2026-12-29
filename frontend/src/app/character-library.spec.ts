@@ -24,6 +24,7 @@ describe("CharacterLibraryComponent", () => {
         background: "Pavilion character",
         role_tags: ["analysis"],
         theme: "Pavilion Crew",
+        animation: { preset: "botanical", overrides: { done: "flower-bloom" } },
       },
     ],
     teams: [
@@ -89,13 +90,8 @@ describe("CharacterLibraryComponent", () => {
         .query(By.directive(AnimatedAvatarComponent))
         .componentInstance.preset(),
     ).toBe("botanical");
-    const stale = Array.from(
-      fixture.nativeElement.querySelectorAll(
-        ".preview-controls button",
-      ) as NodeListOf<HTMLButtonElement>,
-    ).find((button) => button.textContent?.includes("Stale"))!;
-    stale.click();
-    expect(fixture.componentInstance.previewStatus()).toBe("stale");
+    fixture.componentInstance.selectPreviewState("tool");
+    expect(fixture.componentInstance.previewStatus()).toBe("tool");
     expect(fixture.componentInstance.agents()[0].status).toBe("idle");
     fixture.nativeElement
       .querySelector(".animation-heading .text-button")
@@ -132,6 +128,86 @@ describe("CharacterLibraryComponent", () => {
       name: "Fern",
       animation: { preset: "cosmic" },
     });
+  });
+
+  it("keeps explicit overrides across preset changes and resets individual or all states", () => {
+    const fixture = TestBed.createComponent(CharacterLibraryComponent);
+    fixture.componentRef.setInput("library", library);
+    fixture.componentRef.setInput("projects", []);
+    fixture.componentRef.setInput("agents", []);
+    fixture.detectChanges();
+    fixture.componentInstance.editCharacter(library.characters[1]);
+    expect(fixture.componentInstance.effectFor("done")).toBe("flower-bloom");
+    fixture.componentInstance.patchCharacter("preset", "cosmic");
+    expect(fixture.componentInstance.effectFor("done")).toBe("flower-bloom");
+    expect(fixture.componentInstance.animationDirty()).toBe(true);
+    fixture.componentInstance.resetStateEffect("done");
+    expect(
+      fixture.componentInstance.editingCharacter()?.overrides.done,
+    ).toBeUndefined();
+    fixture.componentInstance.setStateEffect("error", "leaf-fold");
+    expect(fixture.componentInstance.editingCharacter()?.overrides.error).toBe(
+      "leaf-fold",
+    );
+    fixture.componentInstance.resetAllEffects();
+    expect(fixture.componentInstance.editingCharacter()?.overrides).toEqual({});
+    fixture.destroy();
+  });
+
+  it("saves only explicit animation overrides", () => {
+    const fixture = TestBed.createComponent(CharacterLibraryComponent);
+    fixture.componentRef.setInput("library", library);
+    fixture.componentRef.setInput("projects", []);
+    fixture.componentRef.setInput("agents", []);
+    const saved: Record<string, unknown>[] = [];
+    fixture.componentInstance.save.subscribe((value) => saved.push(value));
+    fixture.detectChanges();
+    fixture.componentInstance.editCharacter(library.characters[1]);
+    fixture.componentInstance.setStateEffect("error", "leaf-fold");
+    fixture.componentInstance.saveCharacter(new Event("submit"));
+    expect(saved[0]["animation"]).toEqual({
+      preset: "botanical",
+      overrides: { done: "flower-bloom", error: "leaf-fold" },
+    });
+    fixture.destroy();
+  });
+
+  it("stops sequences on manual selection and leaves a reset draft unsaved until submit", () => {
+    const fixture = TestBed.createComponent(CharacterLibraryComponent);
+    fixture.componentRef.setInput("library", library);
+    fixture.componentRef.setInput("projects", []);
+    fixture.componentRef.setInput("agents", []);
+    fixture.detectChanges();
+    const editor = fixture.componentInstance;
+    editor.editCharacter(library.characters[1]);
+    editor.playPreviewSequence("error");
+    editor.selectPreviewState("thinking");
+    expect(editor.preview.running()).toBe(false);
+    expect(editor.previewStatus()).toBe("thinking");
+    expect(editor.animationDirty()).toBe(false);
+    editor.resetAllEffects();
+    expect(editor.animationDirty()).toBe(true);
+    expect(library.characters[1].animation?.overrides?.done).toBe("flower-bloom");
+    editor.cancelCharacterEdit();
+    editor.editCharacter(library.characters[1]);
+    expect(editor.animationDirty()).toBe(false);
+    expect(editor.editingCharacter()?.overrides.done).toBe("flower-bloom");
+    fixture.destroy();
+  });
+
+  it("stops a running preview when the editor is cancelled or destroyed", () => {
+    const fixture = TestBed.createComponent(CharacterLibraryComponent);
+    fixture.componentRef.setInput("library", library);
+    fixture.componentRef.setInput("projects", []);
+    fixture.componentRef.setInput("agents", []);
+    fixture.detectChanges();
+    fixture.componentInstance.newCharacter();
+    fixture.componentInstance.playPreviewSequence("lifecycle");
+    expect(fixture.componentInstance.preview.running()).toBe(true);
+    fixture.componentInstance.cancelCharacterEdit();
+    expect(fixture.componentInstance.preview.running()).toBe(false);
+    fixture.componentInstance.playPreviewSequence("error");
+    fixture.destroy();
   });
 
   it("creates custom characters with their theme and specialties", () => {

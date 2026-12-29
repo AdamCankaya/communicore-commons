@@ -33,7 +33,19 @@
 .animation-heading { display:flex; align-items:center; justify-content:space-between; }
 .animation-heading h4 { margin: 0; }
 .animation-description { margin: 6px 0 10px; color:#c8d0df; font-size:13px; }
-.animation-preview { display:flex; justify-content:center; min-height:92px; padding:8px; }
+.animation-preview {
+  position: sticky; top: 0; z-index: 2;
+  display: flex; align-items: center; justify-content: center; gap: 16px;
+  padding: 10px; background: #101e3e; border-radius: 10px;
+}
+.preview-caption { max-width: 220px; display: grid; gap: 6px; color: #dce5f3; font-size: 13px; }
+.preview-caption strong::first-letter, .animation-row strong::first-letter { text-transform: uppercase; }
+.preview-caption strong, .animation-description [role="status"] { color: #ffe3a0; }
+.animation-description [role="status"] { display: block; margin-top: 6px; }
+.animation-editor :is(select, button) { scroll-margin-top: 155px; }
+.customize-toggle::after { content: "+"; float: right; }
+.customize-toggle[aria-expanded="true"]::after { content: "\2212"; }
+@media (max-height: 540px) { .animation-preview { position: static; } }
 .preview-controls button { text-transform: capitalize; }
 .preview-controls button:disabled { opacity: .65; cursor: default; }
 .preview-controls { display:flex; flex-wrap:wrap; gap:6px; }
@@ -499,4 +511,20 @@ h2 {
   .teams-toolbar {
     align-items: start;
   }
+}
+.preview-sequences, .animation-choice { display:flex; flex-wrap:wrap; align-items:center; gap:7px; margin:8px 0; }
+.preview-sequences button, .animation-choice button, .state-customizations > button, .customize-toggle {
+  border:1px solid #647697; border-radius:7px; padding:6px 9px; color:#dce5f3;
+  background:#182c50; font:inherit; cursor:pointer;
+}
+.customize-toggle { width:100%; margin-top:8px; text-align:left; }
+.state-customizations { margin-top:8px; padding:8px; border:1px solid #405476; border-radius:8px; }
+.animation-row { display:grid; grid-template-columns:minmax(90px, .7fr) minmax(0, 2fr); align-items:center; gap:10px; padding:7px 3px; border-bottom:1px solid #344766; }
+.animation-row-head { color:#aebdd5; font-size:12px; }
+.animation-choice select { flex:1 1 220px; min-width:0; }
+.state-customizations > p { color:#c6d0df; }
+@media (max-width:560px) {
+  .animation-row { grid-template-columns:1fr; gap:4px; }
+  .animation-row-head { display:none; }
+  .preview-sequences button { flex:1 1 auto; }
 }

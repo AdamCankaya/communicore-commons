@@ -204,6 +204,7 @@ import { MotionPickerComponent, MotionPreference } from "./motion-preference";
                 [identity]="projectLabel + ':' + (entry.live?.runtime_id ?? entry.persona.id)"
                 [characterId]="entry.persona.id"
                 [preset]="entry.persona.animation?.preset"
+                [overrides]="entry.persona.animation?.overrides"
                 [status]="entry.live?.status"
               />
               <span class="card-top">

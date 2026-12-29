@@ -16,7 +16,20 @@
       "animation": {
         "type": "object",
         "required": ["preset"],
-        "properties": {"preset": {"type": "string", "enum": ["classic", "energetic", "calm", "robotic", "botanical", "cosmic", "static"]}},
+        "properties": {
+          "preset": {"type": "string", "enum": ["classic", "energetic", "calm", "robotic", "botanical", "cosmic", "static"]},
+          "overrides": {
+            "type": "object",
+            "properties": {
+              "idle": {"type": "string", "enum": ["gentle-breathing", "organic-sway", "floating", "mechanical-movement", "soft-pulse", "none"]},
+              "thinking": {"type": "string", "enum": ["thinking-tilt", "bouncing-dots", "soft-pulse", "mechanical-movement", "none"]},
+              "tool": {"type": "string", "enum": ["activity-orbit", "scanning-ring", "soft-pulse", "mechanical-movement", "none"]},
+              "done": {"type": "string", "enum": ["happy-bounce", "sparkle-burst", "flower-bloom", "star-burst", "mechanical-celebration", "soft-glow", "none"]},
+              "error": {"type": "string", "enum": ["gentle-shake", "leaf-fold", "warning-pulse", "none"]}
+            },
+            "additionalProperties": false
+          }
+        },
         "additionalProperties": false
       },
       "match_thread_titles": {"type": "array", "items": {"type": "string", "minLength": 1}},

@@ -30,11 +30,11 @@ def test_imported_roster_animation(tmp_path):
     from dataclasses import replace
     cfg = replace(config.load(ROOT / "config.example.toml"), roster=tmp_path / "roster.json")
     people = json.loads((ROOT / "agents.roster.json").read_text(encoding="utf-8"))
-    people[0]["animation"] = {"preset": "robotic"}
+    people[0]["animation"] = {"preset": "robotic", "overrides": {"done": "flower-bloom", "error": "invalid"}}
     people[1]["animation"] = {"preset": "future"}
     cfg.roster.write_text(json.dumps(people), encoding="utf-8")
     loaded = roster.load(cfg)
-    assert loaded[0]["animation"] == {"preset": "robotic"}
+    assert loaded[0]["animation"] == {"preset": "robotic", "overrides": {"done": "flower-bloom"}}
     assert loaded[1]["animation"] == {"preset": "classic"}
     assert "animation" not in loaded[2]
 
@@ -196,3 +196,15 @@ def test_first_run_preserves_existing_custom_library_paths_and_team_settings(tmp
     assert cfg.avatars == (tmp_path / "imports" / "portraits").resolve()
     saved = tomllib.loads(path.read_text(encoding="utf-8"))
     assert saved["workspace_rosters"] == {"project": "basil"}
+
+
+def test_animation_schema_and_validator_agree():
+    schema = json.loads((ROOT / "schemas/agents.roster.schema.json").read_text(encoding="utf-8"))
+    config_fields = schema["items"]["properties"]["animation"]["properties"]
+    assert set(config_fields["preset"]["enum"]) == roster.ANIMATION_PRESETS
+    choices = config_fields["overrides"]["properties"]
+    assert {key: set(field["enum"]) for key, field in choices.items()} == roster.ANIMATION_EFFECTS
+    for state, effects in roster.ANIMATION_EFFECTS.items():
+        for effect in effects:
+            value = {"preset": "classic", "overrides": {state: effect}}
+            assert roster.animation_config(value) == value
