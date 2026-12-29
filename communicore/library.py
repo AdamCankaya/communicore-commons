@@ -72,7 +72,7 @@ class Library:
                 raise ValueError("duplicate character id")
             character_ids.add(item["id"])
             for key in ("name", "theme", "personality", "background"):
-                if not isinstance(item.get(key), str) or not item[key].strip():
+                if not isinstance(item.get(key), str) or (key in ("name", "theme") and not item[key].strip()):
                     raise ValueError(f"character {item['id']} needs {key}")
             if not isinstance(item.get("role_tags", []), list):
                 raise ValueError("character role_tags must be an array")
@@ -279,10 +279,12 @@ class Library:
     def _character_input(data: dict[str, Any]) -> dict[str, Any]:
         result = {key: data.get(key) for key in ("id", "name", "theme", "personality", "background")}
         result["role_tags"] = data.get("role_tags", [])
+        for key in ("personality", "background"):
+            result[key] = data.get(key, "")
         if result["id"] is not None and not _SAFE_ID.fullmatch(str(result["id"])):
             raise ValueError("invalid character id")
         for key in ("name", "theme", "personality", "background"):
-            if not isinstance(result[key], str) or not result[key].strip():
+            if not isinstance(result[key], str) or (key in ("name", "theme") and not result[key].strip()):
                 raise ValueError(f"character needs {key}")
             result[key] = result[key].strip()
         if (not isinstance(result["role_tags"], list) or

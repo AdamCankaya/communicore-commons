@@ -2,11 +2,11 @@
 
 **0.3-alpha-SNAPSHOT** · [Changelog](CHANGELOG.md) · [Roadmap](docs/onboarding-roadmap.md) · [MIT License](LICENSE)
 
-Watch your Codex threads work side by side on a local dashboard. Each character represents a thread. Open its card to see the latest task, turn count and recent redacted activity, or choose a different character.
+Watch your Codex threads work side by side on a local dashboard. Each card shows an agent represented by a character. Open it to see the task, turn count and recent redacted activity. A single Character Library groups characters by theme, and reusable teams help match recurring agents automatically.
 
 ![Demo Mode with eight Classic characters and their simulated tasks](docs/images/demo.png)
 
-[Download](#1-download) · [Launch the demo](#2-launch-the-demo) · [Connect your agents](#3-connect-your-agents) · [Customize your roster and mappings](#4-customize-your-roster-and-mappings)
+[Download](#1-download) · [Launch the demo](#2-launch-the-demo) · [Connect your agents](#3-connect-your-agents) · [Choose teams and characters](#4-choose-teams-and-characters)
 
 ## 1. Download
 
@@ -25,7 +25,7 @@ Watch your Codex threads work side by side on a local dashboard. Each character 
 
 1. On **Windows**, double-click **Start-Demo.bat**. On **macOS or Linux**, open a terminal in the extracted folder and run `sh start.sh --demo`.
 2. Keep the terminal open. The first launch needs internet access to install dependencies. If installation fails after automatic retries, check your connection and launch again.
-3. The dashboard opens in your browser at [127.0.0.1:4747](http://127.0.0.1:4747). Look for **Demo Mode · Simulated activity**. Open a character card or try another roster. No Codex account, logs or project setup are needed.
+3. The dashboard opens in your browser at [127.0.0.1:4747](http://127.0.0.1:4747). Look for **Demo Mode · Simulated activity**. Open a character card to inspect the fictional activity. No Codex account, logs or project setup are needed.
 4. Select **Connect My Agents** for instructions. Press **Ctrl+C** in the terminal to stop the demo before starting Live Mode. Closing the browser tab leaves the server running.
 
 ![The Connect My Agents panel explains how to stop the demo and start live setup](docs/images/setup.png)
@@ -36,9 +36,9 @@ Watch your Codex threads work side by side on a local dashboard. Each character 
 
 This snapshot targets **IntelliJ IDEA with Codex**. Local Codex logs show conversation activity but can’t confirm which IntelliJ tabs are open. To match your sidebar exactly, use **Manage Agents → Selected agents** and check the conversations you want to see.
 
-1. Double-click **Start-CommuniCore.bat** on Windows or run `sh start.sh` on macOS or Linux. The first live launch asks a few questions in the terminal and saves your choices in `config.toml`.
+1. Double-click **Start-CommuniCore.bat** on Windows or run `sh start.sh` on macOS or Linux. The first live launch asks for Codex session folders, project folders and privacy settings. It saves these in `config.toml`. Character and avatar setup happens in the dashboard.
 2. For **Codex log/event folders**, accept the detected sessions folder if correct. The usual location is `%USERPROFILE%\.codex\sessions` on Windows or `~/.codex/sessions` on macOS and Linux. If you use a custom Codex home, enter its `sessions` folder. Leave **IntelliJ JSONL folders** blank unless you have compatible exports. Ordinary `idea.log` files are unsupported.
-3. For **Project folders to monitor**, enter the full path to the project where your agents work, such as `C:\Projects\Orchard`. The suggested folder is the launch directory. Replace it if your work is elsewhere. Separate multiple roots with commas. Press Enter for the remaining defaults to use Classic on the local server.
+3. For **Project folders to monitor**, enter the full path to the project where your agents work, such as `C:\Projects\Orchard`. The suggested folder is the launch directory. Replace it if your work is elsewhere. Separate multiple roots with commas. Press Enter to accept the remaining setup defaults. You can add a recurring team after launch.
 4. Start a task in Codex in the selected project. Look for **Live Mode** and a character showing that task. To add another project, enter its existing folder under **Monitored Projects** and select **Add project**.
 
 ![Live Mode showing an example Orchard project and Add project controls](docs/images/connect.png)
@@ -49,79 +49,57 @@ The Live dashboard shows one card per conversation, including idle conversations
 
 ![Manage Agents with one conversation selected for a project](docs/images/visibility.png)
 
-## 4. Customize your roster and mappings
+## 4. Choose teams and characters
 
-1. Use **Roster** beside **Reload roster** to preview Classic, Pavilion Crew or BASIL for the current session. In Live Mode, choose a roster beside a specific project to keep that choice across restarts. **Use session default** removes the project preference.
-2. Open a character card that has received activity. In **Pavilion Notes**, choose an available character under **Assign a character**. The change applies immediately. If the selector is disabled, wait for the thread to report activity.
-3. Live assignments follow that thread within its project across restarts. For recurring names and roles, see [automatic matching](#how-characters-are-assigned). To change portraits and biographies, see [custom roster files](#roster-and-portraits).
+Open **Character Library** to browse one library organized into themes. Classic, Pavilion Crew and BASIL remain available as themes. Any character can belong to a custom team, including characters from different themes.
 
-Character specialties appear in Pavilion Notes. A card badge appears only for the role reported by the agent, or when the agent reports read-only permissions. If the agent has not reported a role or read-only access, the card has no role badge.
+![The character library groups portraits into searchable themes](docs/images/library.png)
 
-![The Orchard project pinned to Pavilion Crew](docs/images/roster.png)
+### Assign a recurring team
 
-<img src="docs/images/mapping.png" width="415" alt="Pavilion Notes showing Reef and the Assign a character selector">
+1. Add the existing project under **Monitored Projects**.
+2. Choose **+ Add team** and select BASIL, Classic, Pavilion Crew, or one of your custom teams. New projects start with no team unless you choose one.
+3. Start or resume agent conversations. The dashboard matches exact character names and team aliases. An assigned team reserves its characters for those matches.
+4. Check detected and matched counts. Only conversations CommuniCore detects receive cards. A partial BASIL session shows its detected agents, not eight placeholders.
+5. Open **Manage Agents** to choose which conversations appear. Assignments and team choices persist across restarts.
 
-## Roster and project reference
+![A project assigned the BASIL team](docs/images/roster.png)
 
-### Choose a roster
+### Customize characters and teams
 
-A roster gives each agent a display name, portrait and biography. It does not start Codex agents or change their instructions, permissions or tasks.
+Open **Character Library → Characters** to search by theme, inspect profiles, create a character or edit a custom character. Character specialties appear in the detail panel. Card badges show a role reported by the agent or confirmed read-only access.
 
-| Roster | Characters | Startup choice |
-| --- | --- | --- |
-| [Classic](agents.roster.json) | Mira Sol, Tavi North, Jun Vale, Sera Lin, Oren Pike, Niko Reed, Asha Bell and Eli Rowan | `classic` (default) |
-| [Pavilion Crew](agents.pavilion.roster.json) | Skipper, Nova, Sprout, Beacon, Dash, Prism, Reef and Rivet | `pavilion` |
-| [BASIL](agents.basil.roster.json) | Atlas, Ada, Max, Sentinel, Sage, Athena, Clara and Iris | `basil` |
-| [Custom](#roster-and-portraits) | Your own nonempty set of characters | Path to your roster JSON during setup |
+Open **Character Library → Teams** to create, rename or delete custom teams, then add characters from any theme. Add aliases such as an IntelliJ conversation title to tell automatic matching which character represents a recurring agent.
 
-**Save a default.** At the setup wizard’s roster prompt, enter `classic`, `pavilion`, `basil` or a custom JSON path. The wizard saves the choice in `config.toml`. Launch without extra arguments to use it.
+![A team with characters selected from multiple themes](docs/images/teams.png)
 
-**Pick a roster for one launch.** From the project folder, use the command for your platform. These commands start live monitoring and leave your saved preference unchanged.
+To manually change a detected agent's character, open its card and choose an available character in **Pavilion Notes**. Manual assignments take precedence and persist across application restarts. Choose **Reset to automatic** to clear that manual choice and try name and team matching again.
 
-| Launcher | Classic | Pavilion Crew | BASIL |
-| --- | --- | --- | --- |
-| PowerShell | `.\start.ps1 -Roster classic` | `.\start.ps1 -Roster pavilion` | `.\start.ps1 -Roster basil` |
-| Windows batch | `.\Start-CommuniCore.bat -Roster classic` | `.\Start-CommuniCore.bat -Roster pavilion` | `.\Start-CommuniCore.bat -Roster basil` |
-| macOS or Linux | `sh start.sh --roster classic` | `sh start.sh --roster pavilion` | `sh start.sh --roster basil` |
+<img src="docs/images/mapping.png" width="415" alt="Choosing a character from the portrait picker in Pavilion Notes">
 
-**Switch while running.** Open the **Roster** dropdown beside **Reload roster** and choose **Classic**, **Pavilion Crew** or **BASIL**. If the daemon started with a custom roster, you can also switch back to **Custom**. This sets the session default for all connected tabs until the daemon exits. Projects with a saved roster keep their own selection. All three built-in sets share IDs 01–08, so switching between them preserves assignments, turn counts and recent events. Use **Reload roster** to reread the current files after editing them.
+### How matching works
 
-### Manage projects and agents
+CommuniCore uses this order for detected conversations:
 
-1. Start Live Mode. In **Monitored Projects**, add the project folder containing your agent sessions. A parent folder covers its subfolders.
-2. Use **Project** to choose one project or **All projects** to view every selected project. The dashboard shows detected top-level conversations, including idle conversations. Unused character portraits and background workers are hidden by default.
-3. Open **Manage Agents** to choose what appears in the project. **IDE conversations** uses the open conversation list when a supported IDE provides one. When that list is unavailable, it falls back to detected top-level conversations from Codex session logs. **Selected agents** lets you save a conversation list for each project. **All activity** includes background workers and their parent conversations.
-4. Choose a roster beside each project to save its character set. The main roster picker changes the session default. Project choices persist across restarts.
-5. Remove a project to stop monitoring its folder. CommuniCore keeps project files and historical assignment records.
+1. Restore a saved manual assignment.
+2. Restore an existing valid assignment.
+3. Match an exact configured team alias, character name, or conversation title.
+4. Match a unique exact character name across the library.
+5. Show an unassigned conversation with a generic portrait if there is no unique match.
 
-The dashboard stores project paths under `paths.workspaces` and roster choices under `workspace_rosters`. To register a named profile, add a section like this to `config.toml` and restart the server. Paths resolve relative to that file.
+An active conversation keeps its character. A second active conversation with the same intended character receives a generic identity and is marked for review. Roles are display information and do not drive character matching. Matching is project-scoped, so different projects can use the same character.
 
-```toml
-[rosters.lab]
-roster = "lab/agents.roster.json"
-avatars = "lab/avatars"
-```
+The built-in BASIL team includes aliases for its longer IntelliJ conversation titles. Local Codex `session_index.jsonl` titles are considered when available. Local session logs do not report which IntelliJ tabs are open, so use **Manage Agents → Selected agents** when you need an exact open-tab list.
 
-### How characters are assigned
+### Upgrading an existing installation
 
-Manual choices take priority. A unique conversation title match can correct an earlier automatic choice. For a new runtime, CommuniCore looks for a unique character name or nickname match, then a unique role match. Role matching includes both `role_tags` and `match_roles`. When no usable match is available, normal slot allocation handles the assignment. A role never grants additional access. You can correct an assignment in **Pavilion Notes**.
+On the first Live launch with existing settings, CommuniCore saves copies of the config and binding database with a `.pre-library` suffix before migration. Keep these backups private. When a project inherited its roster, older manual assignments only recorded a slot number. Open any card marked **Match needs review** and confirm the character, choose a different portrait, or use **Reset to automatic**.
 
-For example, a new `track_worker` can become Rivet in Pavilion Crew or Eli Rowan in Classic. A new `explorer` can become Sprout or Jun Vale. To customize one character, add optional fields like these to its JSON object.
+### Configuration compatibility
 
-```json
-{
-  "match_nicknames": ["Surveyor", "Scout"],
-  "match_roles": ["explorer", "researcher"]
-}
-```
+Existing installations can keep their `[paths]` roster and avatar settings, named profiles, `workspace_rosters`, and `--roster` launch option. Existing project roster choices are carried forward as teams, and old saved character IDs are migrated to namespaced library IDs. The dashboard no longer asks for a roster or avatar directory during first-run setup.
 
-### Match named conversations
-
-The BASIL preset uses the [BASIL agent directory](https://github.com/AdamCankaya/PhDNeural/tree/main/BASIL/docs/agents) and its [profile portraits](https://github.com/AdamCankaya/PhDNeural/tree/main/BASIL/assets/agents). The images ship locally. No GitHub account or network access is needed at runtime.
-
-For a project with named Codex conversations, point the Codex watch path at the local sessions directory. Some IDE conversations lack agent_nickname and agent_role. CommuniCore checks the adjacent session_index.jsonl for an exact character name or an alias listed in **match_thread_titles**. For example, a thread titled Sprout matches Sprout when the project uses Pavilion Crew. See the [BASIL preset](agents.basil.roster.json) for examples. A renamed thread, missing index or record outside the bounded lookup may require a manual assignment. Manual choices are recorded separately starting with this update. Older bindings have no manual marker and can be updated by title matching.
-
-Keep private roster files under the ignored .communicore/ folder. Register them as named profiles in your local config.toml. Avoid putting personal paths, thread IDs or sensitive titles in shared presets.
+The unified user-editable library is stored in `character-library.json` beside the local binding database. Custom character portraits are kept with that local library. Keep these generated files out of source control. Built-in character and theme definitions remain in the project?s bundled roster files for compatibility and are reloaded automatically when they change.
 
 ### Manual installation and Demo Mode
 
@@ -158,8 +136,8 @@ Replace the interpreter with `.venv/bin/python` on Unix. Use `serve` for a daemo
 1. Select the Codex sessions directory and any additional IntelliJ JSONL folders. A directory containing logs can cover many projects.
 2. Enter the **project folders** you actually want displayed. The prompt defaults to the current directory. If the dashboard lives outside your project, type the project's absolute root here. Separate multiple entries with commas. For paths containing commas edit TOML directly.
 3. Accept the loopback IP and port or choose another free port. Set the silence timeout in seconds and history length per runtime.
-4. Choose the roster JSON file and portrait folder. Enable both privacy options for live work.
-5. Run doctor to validate the config, roster, avatar files and watch locations. A warning about a missing watcher means events from that location will be absent. Fix the path and restart. A malformed roster or invalid configuration stops startup.
+4. Enable both privacy options for live work. Character themes and teams are configured in the dashboard.
+5. Run doctor to validate the config and watch locations. A warning about a missing watcher means events from that location will be absent. Fix the path and restart. Invalid configuration stops startup. Invalid character data retains the last valid library.
 
 ### config.toml reference
 
@@ -186,28 +164,11 @@ redact_env = true
 
 The host must be a loopback IP. Port accepts 1–65535. Timeout and history length must be positive integers. Both watch lists accept JSONL files or folders. The project folders array is required and can be empty. The privacy flags control home path masking and environment assignment removal. Common credential filtering remains enabled. Restart after editing config.toml.
 
-### Roster and portraits
+### Legacy roster file compatibility
 
-Validate [agents.roster.json](agents.roster.json) against [agents.roster.schema.json](schemas/agents.roster.schema.json). A complete one-character example using a bundled portrait follows.
+Existing `[paths] roster` and `avatars` settings, named `[rosters.*]` profiles and `--roster` launch flags remain supported during the snapshot migration. Use the Character Library for new and edited profiles. Do not edit the generated user library while the daemon is writing it.
 
-```json
-[
-  {
-    "id": "reviewer",
-    "name": "Jun Vale",
-    "avatar": "03.svg",
-    "personality": "Curious and patient.",
-    "background": "Checks the evidence behind each change.",
-    "role_tags": ["review", "testing"]
-  }
-]
-```
-
-Use unique, stable string IDs of up to 64 ASCII letters, digits, underscores or hyphens. Use a filename inside the portrait folder, with an SVG, PNG, JPEG or WebP extension. Role tags describe characters. Legacy roster flags such as `read_only` are ignored. The **Read only** badge and filter use the agent's reported sandbox mode for the current turn or an explicit hook report. Missing, conflicting or stale permission data leaves the badge hidden.
-
-Pavilion Crew portraits use individual SVG viewports into the shared `assets/avatars/pavilion-crew.png` artwork. Keep the sheet beside the bundled SVG files. Custom portraits can be standalone images.
-
-Edit a portrait or the JSON file and choose **Reload Roster**. The daemon validates the entire set and updates content hashes. Images use HTTP URLs with ETags. Invalid replacements preserve the last valid roster metadata.
+Legacy JSON remains useful as a source for migration. Each old character entry needs a stable string ID, name, avatar filename, personality, background and role tags. Optional `match_nicknames` and `match_thread_titles` are converted into aliases for the corresponding built-in team. The new library assigns theme-prefixed IDs so Classic 01 and BASIL 01 no longer collide.
 
 ## IntelliJ and Codex Astra 6.3
 
@@ -217,7 +178,7 @@ The adapter targets observed rollout fields. It makes no assumption that every I
 - For IntelliJ IDEA 2026.3 on Windows, inspect `%LOCALAPPDATA%\JetBrains\IntelliJIdea2026.3\log` for relevant JSONL exports. The standard text idea.log is unsupported. Add an IDE directory only if it contains compatible events. The daemon does not modify the IDE or install a hook automatically.
 - Session metadata supplies the thread ID and cwd or project folder. Turn starts, user messages, tool names and completion records drive the status. Raw tool output and reasoning are omitted. Turn counts reflect observed events and can be partial on long-running threads.
 - Different IDE windows for the same project folder share one project. The deepest selected ancestor wins. Hover over a project name to see its full identifier. When two monitored folders share a name, the dashboard shows their hexadecimal identifiers beside the name. Each subagent needs its own runtime ID.
-- Sticky mappings survive restarts in bindings.sqlite beside config.toml. Choose an available character in Pavilion Notes to reassign it. A thread can swap characters with a worker or a stale thread. Other current threads are protected from manual reassignment. Workers beyond roster capacity get numbered overflow slots.
+- Project team choices and manual assignments survive restarts. Custom characters and teams are stored in `character-library.json` beside the local binding database. Open Pavilion Notes for a quick manual correction or use **Reset to automatic** to retry matching. An active character is not taken from another active conversation. Unmatched and conflicting agents receive generic identities until resolved.
 - If your adapter lacks usable session metadata, send normalized events using the [authenticated hook example](docs/api.md). Configure the producer yourself and avoid sending the same activity twice through different sources.
 
 ## Accessibility

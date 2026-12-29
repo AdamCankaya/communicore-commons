@@ -19,6 +19,7 @@ export interface Persona {
 }
 export interface Live {
   ambiguous?: boolean;
+  review_assignment?: boolean;
   is_subagent?: boolean;
   thread_title?: string | null;
   ide_open?: boolean | null;

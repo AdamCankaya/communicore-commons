@@ -19,6 +19,8 @@ class Bindings:
         self._db.execute("""CREATE TRIGGER IF NOT EXISTS forget_manual_binding AFTER DELETE ON bindings
             BEGIN DELETE FROM manual_bindings WHERE workspace_hash=OLD.workspace_hash
                 AND runtime_id=OLD.runtime_id; END""")
+        if not any(row[1] == "review" for row in self._db.execute("PRAGMA table_info(manual_bindings)")):
+            self._db.execute("ALTER TABLE manual_bindings ADD COLUMN review INTEGER NOT NULL DEFAULT 0")
         self._lock = threading.RLock()
 
     @staticmethod
@@ -140,7 +142,7 @@ class Bindings:
                 "DO UPDATE SET agent_id=excluded.agent_id", (wh, runtime_id, agent_id)
             )
             if not automatic:
-                self._db.execute("INSERT OR IGNORE INTO manual_bindings VALUES (?, ?)", (wh, runtime_id))
+                self._db.execute("INSERT OR REPLACE INTO manual_bindings(workspace_hash,runtime_id,review) VALUES (?, ?, 0)", (wh, runtime_id))
             if displaced and old_agent_id and old_agent_id != agent_id:
                 self._db.execute(
                     "INSERT INTO bindings VALUES (?, ?, ?) ON CONFLICT(workspace_hash,runtime_id) "
@@ -183,7 +185,15 @@ class Bindings:
                 (wh, runtime_id),
             )
 
-    def migrate(self, workspace: str, legacy_to_current: dict[str, str], valid_ids: set[str]) -> None:
+    def needs_review(self, workspace: str, runtime_id: str) -> bool:
+        with self._lock:
+            return self._db.execute(
+                "SELECT 1 FROM manual_bindings WHERE workspace_hash=? AND runtime_id=? AND review=1",
+                (self._workspace(workspace), runtime_id),
+            ).fetchone() is not None
+
+    def migrate(self, workspace: str, legacy_to_current: dict[str, str], valid_ids: set[str],
+                inherited=False) -> None:
         """Remap saved roster IDs to stable library IDs and discard obsolete auto leases."""
         wh = self._workspace(workspace)
         with self._lock, self._db:
@@ -197,11 +207,18 @@ class Bindings:
                     "SELECT runtime_id FROM manual_bindings WHERE workspace_hash=?", (wh,)
                 ).fetchall()
             }
+            if all(old_id in valid_ids or old_id.startswith("overflow-") for _, old_id in rows):
+                return
+            review = {row[0] for row in self._db.execute(
+                "SELECT runtime_id FROM manual_bindings WHERE workspace_hash=? AND review=1", (wh,)
+            )}
             # Map leases in place, preferring a manual selection if legacy IDs collide.
             mapped = []
             for runtime, old_id in rows:
                 target = legacy_to_current.get(old_id)
                 if target in valid_ids and runtime in manual:
+                    if inherited:
+                        review.add(runtime)
                     mapped.append((runtime, target, runtime in manual))
                 elif old_id in valid_ids:
                     mapped.append((runtime, old_id, runtime in manual))
@@ -221,8 +238,8 @@ class Bindings:
             )
             kept_runtimes = {runtime for runtime, _ in keep}
             self._db.executemany(
-                "INSERT OR IGNORE INTO manual_bindings(workspace_hash,runtime_id) VALUES (?,?)",
-                [(wh, runtime) for runtime in manual if runtime in kept_runtimes],
+                "INSERT OR IGNORE INTO manual_bindings(workspace_hash,runtime_id,review) VALUES (?,?,?)",
+                [(wh, runtime, int(runtime in review)) for runtime in manual if runtime in kept_runtimes],
             )
             self._db.executemany(
                 "DELETE FROM manual_bindings WHERE workspace_hash=? AND runtime_id=?",

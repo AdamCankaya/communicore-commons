@@ -55,6 +55,11 @@ with socket.socket() as sock:
     console.log((await page.locator('main').innerText()).slice(0, 510));
     assert.equal(await cards.count(), 8);
     assert.equal(await page.locator('article img').evaluateAll(imgs => imgs.filter(i => i.naturalWidth > 0).length), 8);
+    const audit = async () => {
+      const result = await new AxeBuilder({ page }).withTags(['wcag2a','wcag2aa','wcag21aa']).analyze();
+      return result.violations.map(v => [v.id, v.nodes[0].target, v.nodes[0].failureSummary]);
+    };
+    const failures = await audit();
     const libraryButton = page.getByRole('button', {name: 'Character Library', exact:true});
     await libraryButton.click();
     const library = page.locator('cc-character-library');
@@ -62,8 +67,16 @@ with socket.socket() as sock:
     await library.getByText('Sprout',{exact:true}).first().waitFor({timeout:5000});
     await library.locator('img').evaluateAll(images => Promise.all(images.map(i => i.decode())));
     assert.equal(await library.locator('img').count() >= 24, true);
+    failures.push(...await audit());
     await library.getByRole('button',{name:/^Teams/}).first().click();
     await library.getByText('BASIL',{exact:true}).first().waitFor({timeout:5000});
+    await library.locator('.team-summary').filter({hasText:'BASIL'}).click();
+    await library.getByRole('button',{name:/Duplicate to customize/}).click();
+    await library.locator('.team-new-form').waitFor({timeout:5000});
+    assert.equal(await library.locator('.team-new-form .team-pick.active').count(), 8);
+    failures.push(...await audit());
+    await library.getByRole('button',{name:'Create team'}).click();
+    await library.locator('.team-summary').filter({hasText:'BASIL copy'}).waitFor({timeout:5000});
     await page.keyboard.press('Escape');
     await library.waitFor({state:'hidden'});
     assert(await libraryButton.evaluate(button => button === document.activeElement));
@@ -78,16 +91,12 @@ with socket.socket() as sock:
     await pause(700);
 
     if (process.env.COMMONS_SCREENSHOT) await page.screenshot({ path: process.env.COMMONS_SCREENSHOT, fullPage: true });
-    const audit = async () => {
-      const result = await new AxeBuilder({ page }).withTags(['wcag2a','wcag2aa','wcag21aa']).analyze();
-      return result.violations.map(v => [v.id, v.nodes[0].target, v.nodes[0].failureSummary]);
-    };
-    const failures = await audit();
-    const button = cards.first().getByRole('button').first();
+    const button = cards.filter({hasText:'Mira Sol'}).getByRole('button').first();
     await button.focus();
     await page.keyboard.press('Enter');
     await page.getByRole('dialog').waitFor({timeout: 3000});
     failures.push(...await audit());
+    assert.equal(await page.getByRole('button',{name:'Assign Sprout from Pavilion Crew'}).count(),1);
     await page.keyboard.press('Escape');
     await page.getByRole('dialog').waitFor({state: 'hidden',timeout: 3000});
     assert(await button.evaluate(b => b === document.activeElement));

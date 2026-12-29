@@ -1,23 +1,27 @@
 # Architecture
 
-The browser loads the Angular production bundle over loopback. The daemon owns file access, normalization, leases and the event stream. A single Uvicorn worker owns live state. Running multiple workers would split the event history.
+The browser loads the Angular production bundle over loopback. The daemon owns local file access, character and team storage, normalization, assignment leases, matching and the event stream. A single Uvicorn worker owns live state.
 
 ## From a turn to a card
 
-1. Each polling pass discovers JSONL sources and tracks file identity and byte offsets. The first line supplies session metadata even when only the final 256 KiB of a recent rollout is read. Files older than the larger of an hour or the configured timeout start at EOF. A partial line waits for a newline. Ordinary rows over 64 KiB and session headers over 1 MiB are skipped.
-2. The adapter maps session identity and working directory to a selected root. A deeper matching selection wins. Folder names alone cannot authorize unrelated records. Normalized hooks and watched events share the same ingestion path.
-3. The engine strips sensitive text, resolves a character and updates a bounded deque per runtime. A monotonic timer measures silence independently of source timestamps. Reaping adds a stale event. A subsequent heartbeat restores the reported status.
-4. Each SSE subscriber receives a default roster, project catalog and snapshot before incremental events. A slow subscriber with a full queue reconnects to refresh its snapshot. Reload validates all personas and avatars before replacing the roster.
-5. The Signal store indexes activity by project and runtime. Computed views combine this with roster metadata. Reassignment updates the lease and publishes the new mapping.
+1. The watcher discovers Codex JSONL sources and tracks byte offsets. Normalized hooks use the same ingestion path.
+2. The adapter resolves each session to an explicitly selected project root. A deeper selected root takes precedence.
+3. The daemon redacts task and conversation metadata, finds a project character or creates a generic identity, then updates a bounded event history per runtime.
+4. The engine handles manual, saved and name or team alias matching. Unknown or ambiguous agents do not occupy an unrelated character. Active agents are not displaced by another conversation.
+5. SSE clients receive the current character library, project catalog and live snapshot before incremental updates. Browser views combine project state, character profiles and local visibility preferences.
 
-## Identity and persistence
+## Characters and teams
 
-SQLite runs in WAL mode. A unique project/runtime key and project/character constraint keep leases exclusive. Existing assignments win over deterministic allocation. When all characters are occupied, a new runtime can reclaim a stale or absent runtime's lease. This retires the displaced stale card. Simultaneous workers beyond capacity receive numbered identities. Redacted history and file offsets live only in daemon memory. Restarting may replay the recent tail and turn counts reflect observed events.
+Built-in Classic, Pavilion Crew and BASIL definitions are combined into one themed character library. A stable namespaced ID such as `basil-01` distinguishes Atlas from a character with the same legacy slot in another theme. The project keeps its selected team IDs, and teams contain references to characters plus exact matching aliases.
 
-## Desktop packaging
+Custom character and team settings live in `character-library.json` beside the local binding database. Writes validate input and replace the file atomically. A `.bak` copy is kept before each persistent save. Demo Mode uses memory only. Character and avatar source files are monitored for edits. An invalid partial file update leaves the last valid in-memory catalog active until the file is corrected.
 
-Electron or Tauri can own the foreground daemon process, launch it on loopback, wait for health, and load that same origin. Keep filesystem and hook credentials on the Python side. Package the compiled frontend, schema, sample assets and fixture with the Python source tree. Give each user a writable configuration directory, adjust paths accordingly, and terminate only the daemon the shell started.
+Project teams are independent. A project can use no team, one team, or several. Team members are eligible matching targets. A manual choice is recorded separately from automatic assignments. Clearing a manual choice retries automatic matching. Exact matching tries team aliases first, then exact character names. If several agents match the same character, active activity keeps its assignment and the competing runtime receives a generic identity until it can be resolved. IDs and assignments are scoped to projects, so the same character can appear in different projects.
 
-## Project settings
+The project adapter migrates old roster selections to equivalent built-in teams. Old numeric character IDs are translated using that project's previous roster, avoiding collisions among the old shared `01` through `08` IDs. Existing manual leases remain manual.
 
-The daemon resolves the selected roots to local directories and supplies the engine with an independent set of persona IDs and matching rules for each root. The public project label scopes runtime identity. Character IDs are local to a project, so two projects can use slot 01 simultaneously with different art. Project changes validate roster assets before saving TOML and refreshing connected tabs. Demo Mode uses the same API with in-memory edits.
+## Persistence and packaging
+
+SQLite uses WAL mode and enforces one character lease per project. The daemon saves project-to-team choices in its existing project settings and custom profiles in the library file. Browser visibility choices remain separate from monitoring authorization. Restarting restores saved settings and rebuilds live activity from observed sources.
+
+The launcher owns prerequisite checks, starts the loopback daemon and opens the dashboard after health succeeds. Package the compiled frontend, schemas, sample assets and fixture with the Python source. Keep configuration, credentials and writable library data in the user profile directory.

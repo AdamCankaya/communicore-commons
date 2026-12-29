@@ -2,6 +2,11 @@
 
 ## 0.3-alpha-SNAPSHOT (unreleased)
 
+- Combined Classic, Pavilion Crew and BASIL characters into a themed library with unique permanent IDs.
+- Added reusable built-in and custom teams, project team assignments and exact alias matching.
+- Added persistent custom characters, safe local portrait uploads and automatic library refresh.
+- Migrated legacy roster preferences and manual bindings into teams and namespaced character IDs.
+- Added visual character and team management with automatic assignment reset.
 - Hid duplicate agent names on cards and moved project identifiers to tooltips unless folder names match.
 - Replaced status filters with a Project selector and Manage Agents. Choose IDE conversations, selected agents or all activity for each project.
 - Displayed conversation names below characters, separated background workers and labeled inactive agents as idle.

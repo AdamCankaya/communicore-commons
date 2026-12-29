@@ -134,7 +134,8 @@ class Engine:
                     legacy[old_id] = new_id
             for old_id in collisions:
                 legacy.pop(old_id, None)
-            self.bindings.migrate(workspace_label(project).rsplit(" · ", 1)[-1], legacy, set(normalized[project]))
+            self.bindings.migrate(workspace_label(project).rsplit(" · ", 1)[-1], legacy, set(normalized[project]),
+                                  inherited=any(item.get("_inherited_roster") for item in items))
         # Drop states for projects removed from monitoring and update allowed roots.
         allowed = set(normalized)
         self._states = {
@@ -146,6 +147,8 @@ class Engine:
             if state.get("status") != "stale" or not state.get("is_subagent"):
                 active_by_scope.setdefault(state.get("_scope", ""), set()).add(runtime)
         for state in list(self._states.values()):
+            if (state["workspace"], state["runtime_id"]) not in self._states:
+                continue
             project = Path(state.get("_canonical_workspace", ""))
             ids = normalized.get(project, [])
             if not ids:
@@ -384,6 +387,8 @@ class Engine:
             event["ide_open"] = raw["ide_open"]
         if isinstance(raw.get("thread_title"), str):
             event["thread_title"] = thread_title
+        if library_mode and self.bindings.needs_review(scope, runtime):
+            event["review_assignment"] = True
         if ambiguous and agent not in ids:
             event["ambiguous"] = True
         permission = raw.get("read_only")
@@ -513,6 +518,7 @@ class Engine:
         )
         state["agent_id"] = agent_id
         state.pop("ambiguous", None)
+        state.pop("review_assignment", None)
         event = {k: v for k, v in state.items() if not k.startswith("_") and k != "history"}
         displaced_event = None
         if displaced:
@@ -563,11 +569,15 @@ class Engine:
             active_runtime_ids=active, preferred_agent_id=target,
             force_generic=ambiguous or not target,
         )
+        if holder and holder != runtime_id and agent_id == target:
+            # Reclaiming an inactive lease also retires its stale dashboard card.
+            self._states.pop((workspace, holder), None)
         state["agent_id"] = agent_id
         if ambiguous:
             state["ambiguous"] = True
         else:
             state.pop("ambiguous", None)
+        state.pop("review_assignment", None)
         event = {k: v for k, v in state.items() if not k.startswith("_") and k != "history"}
         if previous != (state["agent_id"], state.get("ambiguous")):
             state["history"].append(dict(event))

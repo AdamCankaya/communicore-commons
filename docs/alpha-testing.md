@@ -2,6 +2,19 @@
 
 Record the platform, versions and outcome for each check.
 
+## Character library and teams
+
+- [ ] Confirm Classic, Pavilion Crew and BASIL appear as themes in one character library with 24 distinct permanent IDs.
+- [ ] Assign BASIL to an empty project, start all eight named BASIL sessions and verify exact character matches.
+- [ ] Start only three BASIL sessions and confirm only three agent cards appear. Add a second team and verify its characters remain available.
+- [ ] Add an exact character title alias, verify that alias wins over a global name match, then verify a duplicate active match gets a generic identity.
+- [ ] Create and edit a custom character. Upload valid PNG and JPEG files, reject unsupported or over-limit images, restart and confirm the profile and portrait persist.
+- [ ] Create a team containing characters from different themes. Rename it, restart, and confirm its project assignments remain.
+- [ ] Change a manual character assignment, restart and confirm it persists. Select Automatic and verify matching runs again.
+- [ ] Edit built-in source files while the service runs. Verify changes load after a valid write and an invalid partial write keeps the last working catalog.
+- [ ] In Demo Mode create a character, team and project assignment. Stop the process and verify live library and configuration files are unchanged.
+- [ ] Migrate a copy of an old config with Classic, Pavilion Crew and BASIL project selections plus a manual `01` assignment. Verify each project maps that ID using its original roster and the original files are backed up.
+
 ## Demo Mode and installation
 
 - [ ] Extract the release archive without Node installed and launch Demo Mode. Interrupt a Python download and confirm retry and repair.
@@ -18,7 +31,7 @@ Record the platform, versions and outcome for each check.
 
 ## Project and agent visibility
 
-- [ ] Add two projects and pin different rosters. Verify the Project dropdown selects one project or All projects, and roster choices are independent.
+- [ ] Add two projects and assign different teams. Verify the Project dropdown selects one project or All projects, and team assignments are independent.
 - [ ] Start a new named conversation with a matching roster title. Verify its character, then manually reassign it and check that the new assignment survives restart.
 - [ ] Remove the last monitored project and verify that new events are ignored until a project is added. Confirm that Demo Mode edits leave live settings unchanged.
 - [ ] In Manage Agents, test IDE conversations with a supported open-conversation source, then without it and verify fallback to detected top-level sessions.

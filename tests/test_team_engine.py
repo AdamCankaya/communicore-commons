@@ -147,3 +147,28 @@ def test_active_character_match_is_not_stolen(tmp_path):
     assert engine.snapshot()[0]["agent_id"] == "basil-atlas"
     assert contender["ambiguous"] is True
     bindings.close()
+
+
+def test_reset_retires_stale_holder_immediately(tmp_path):
+    root, engine, db = make_library_engine(tmp_path, [
+        {"id": "classic-01", "name": "Mira", "theme": "Classic"},
+    ])
+    data = dict(workspace=str(root), agent_nickname="Mira", status="thinking")
+    one = engine.ingest(dict(data, runtime_id="one"))
+    two = engine.ingest(dict(data, runtime_id="two"))
+    assert two["ambiguous"]
+    engine.ingest(dict(data, runtime_id="one", status="stale"))
+    assert engine.reset_binding(one["workspace"], "two")["agent_id"] == "classic-01"
+    assert [s["runtime_id"] for s in engine.snapshot()] == ["two"]
+    db.close()
+
+
+def test_manual_slot_without_saved_roster_requires_confirmation(tmp_path):
+    db = Bindings(tmp_path / "previous.sqlite")
+    db.assign("scope", "a", ["03"])
+    db.rebind("scope", "a", "03", active_runtime_ids=set())
+    db.migrate("scope", {"03": "classic-03"}, {"classic-03"}, inherited=True)
+    assert db.needs_review("scope", "a")
+    db.rebind("scope", "a", "classic-03", active_runtime_ids=set())
+    assert not db.needs_review("scope", "a")
+    db.close()

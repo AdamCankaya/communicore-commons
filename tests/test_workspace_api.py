@@ -68,8 +68,9 @@ def test_replay_does_not_write(tmp_path):
     source, _, second = setup_projects(tmp_path)
     before = source.read_bytes()
     with dashboard(source, True) as client:
-        payload = client.post(URL, json={"path": "Second demo project"}, headers=HEADERS).json()
+        payload = client.post(URL, json={"path": "Second demo project", "teams": ["basil"]}, headers=HEADERS).json()
         assert payload["replay"] and len(payload["projects"]) == 2
+        assert payload["projects"][-1]["teams"] == ["basil"]
     assert source.read_bytes() == before
 
 
@@ -91,11 +92,16 @@ def test_bundled_named_threads_and_private_rules(tmp_path):
         assert all("read_only" not in persona for persona in project["personas"])
         assert "match_thread_titles" not in str(project)
         token = (tmp_path / ".ingest-token").read_text()
-        for p in reversed([member for member in project["personas"] if member["theme"] == "BASIL"]):
+        assert client.get("/api/agents").json() == []
+        basil = [member for member in project["personas"] if member["theme"] == "BASIL"]
+        for count, p in enumerate(reversed(basil), 1):
             assert client.get(p["avatar_url"]).headers["content-type"] == "image/png"
             event = dict(workspace=str(first), runtime_id="thread-" + p["id"].split("-")[-1], status="thinking")
             result = client.post("/api/ingest", json=event, headers={"Authorization": "Bearer " + token})
             assert result.json()["agent_id"] == p["id"]
+            if count in (3, 8):
+                agents = client.get("/api/agents").json()
+                assert len(agents) == len({a["agent_id"] for a in agents}) == count
 
 
 def test_library_characters_and_local_edits(tmp_path):
@@ -106,8 +112,7 @@ def test_library_characters_and_local_edits(tmp_path):
         assert len({p["id"] for p in people}) == len(people) == 24
         assert {p["theme"] for p in people} == {"Classic", "Pavilion Crew", "BASIL"}
         assert all(client.get(p["avatar_url"]).is_success for p in people)
-        data = dict(action="character", name="Luna", theme="Night", role_tags=["design"],
-                    personality="Patient", background="Gardener")
+        data = dict(action="character", name="Luna", theme="Night", role_tags=["design"])
         assert client.post(url, json=data).status_code == 403
         assert client.post(url, json=data, headers=HEADERS).is_success
         person = client.get(url).json()["characters"][-1]
@@ -180,3 +185,22 @@ def test_upgrade_preserves_manual_character_and_files(tmp_path):
     original = Bindings(tmp_path / "bindings.sqlite.pre-library")
     assert original.current(scope, "manual") == "03"
     original.close()
+
+
+def test_character_source_refreshes_without_restart(tmp_path):
+    import time
+    source, _, _ = setup_projects(tmp_path)
+    local = tmp_path / "characters.json"
+    data = json.loads((ROOT / "agents.roster.json").read_text(encoding="utf8"))
+    local.write_text(json.dumps(data), encoding="utf8")
+    source.write_text(source.read_text().replace(json.dumps(str(ROOT / "agents.roster.json")),
+                                                json.dumps(str(local))), encoding="utf8")
+    with dashboard(source) as client:
+        data[0]["name"] = "Updated local character"
+        local.write_text(json.dumps(data), encoding="utf8")
+        deadline = time.monotonic() + 10
+        while time.monotonic() < deadline:
+            if client.get("/api/library").json()["characters"][0]["name"] == data[0]["name"]:
+                break
+            time.sleep(0.2)
+        assert client.get(URL).json()["projects"][0]["personas"][0]["name"] == data[0]["name"]

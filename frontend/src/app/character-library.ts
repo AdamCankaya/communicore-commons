@@ -281,6 +281,7 @@ interface CharacterDraft {
                             (input)="patchTeamName($any($event.target).value)"
                         /></label>
                         <div class="team-actions">
+                          <button type="button" class="quiet-button" (click)="duplicateTeam(team)">Duplicate</button>
                           <button
                             type="button"
                             class="danger-button"
@@ -452,6 +453,7 @@ interface CharacterDraft {
                     <button
                       type="button"
                       class="team-pick"
+                      [attr.aria-pressed]="hasDraftMember(person.id)"
                       [class.active]="hasDraftMember(person.id)"
                       (click)="toggleDraftMember(person)"
                     >
@@ -638,7 +640,11 @@ export class CharacterLibraryComponent {
         members: draft.members,
       });
   }
+  private focusEditor() {
+    setTimeout(() => document.querySelector<HTMLInputElement>("cc-character-library .edit-form input")?.focus());
+  }
   newTeam() {
+    this.focusEditor();
     this.tab.set("teams");
     this.editingTeam.set({ id: "", name: "", builtin: false, members: [] });
   }
@@ -653,6 +659,7 @@ export class CharacterLibraryComponent {
       });
   }
   duplicateTeam(team: Team) {
+    this.focusEditor();
     this.editingTeam.set({
       ...team,
       id: "",
@@ -662,6 +669,8 @@ export class CharacterLibraryComponent {
     });
   }
   newCharacter() {
+    this.formError.set("");
+    this.focusEditor();
     this.editingCharacter.set({
       name: "",
       theme: "Custom",
@@ -672,6 +681,8 @@ export class CharacterLibraryComponent {
     });
   }
   editCharacter(person: Persona) {
+    this.formError.set("");
+    this.focusEditor();
     this.editingCharacter.set({
       id: person.id,
       name: person.name,

@@ -101,7 +101,7 @@ def create_app(config, directory: Path, demo=False):
         return profiles
 
     def public_members(members):
-        return [{k: v for k, v in p.items() if not k.startswith("match_") and k not in {"portrait", "legacy_id", "team_aliases"}} for p in members]
+        return [{k: v for k, v in p.items() if not k.startswith(("match_", "_")) and k not in {"portrait", "legacy_id", "team_aliases"}} for p in members]
 
     profiles = load_profiles(active, overrides)
     library = Library(directory, demo)
@@ -361,6 +361,7 @@ def create_app(config, directory: Path, demo=False):
             identifier = person["id"]
             if identifier in old_ids:
                 person["legacy_id"] = old_ids[identifier]
+                person["_inherited_roster"] = root not in overrides
             if identifier in aliases:
                 person["team_aliases"] = [person["name"], *aliases[identifier]]
         return members
@@ -446,18 +447,16 @@ def create_app(config, directory: Path, demo=False):
                 raise HTTPException(422, "Enter a demo project name.")
             label = value.strip().replace("/", " ").replace(chr(92), " ").strip()
             root = Path(ROOT.anchor) / "CommuniCore Demo" / label
-            if root in config.workspaces:
-                raise HTTPException(409, "Project already added.")
-            return update_project([*config.workspaces, root], root, data.get("roster", ""))
-        try:
-            if (not isinstance(value, str) or value.startswith(("//", chr(92) * 2))
-                    or not Path(value).is_absolute()):
-                raise ValueError
-            root = Path(value).resolve(strict=True)
-            if not root.is_dir():
-                raise ValueError
-        except (ValueError, OSError, RuntimeError):
-            raise HTTPException(422, "Enter an existing absolute local project directory.") from None
+        else:
+            try:
+                if (not isinstance(value, str) or value.startswith(("//", chr(92) * 2))
+                        or not Path(value).is_absolute()):
+                    raise ValueError
+                root = Path(value).resolve(strict=True)
+                if not root.is_dir():
+                    raise ValueError
+            except (ValueError, OSError, RuntimeError):
+                raise HTTPException(422, "Enter an existing absolute local project directory.") from None
         if root in config.workspaces:
             raise HTTPException(409, "Project already monitored.")
         if "teams" in data:

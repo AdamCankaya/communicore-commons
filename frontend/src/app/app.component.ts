@@ -216,7 +216,7 @@ import { CharacterLibraryComponent } from "./character-library";
                   <span class="agent-identity">{{ identity }}</span>
                 }
               }
-              @if (entry.live?.ambiguous) { <span class="assignment-note">Match needs review</span> }
+              @if (entry.live?.ambiguous || entry.live?.review_assignment) { <span class="assignment-note">Match needs review</span> }
               <span class="state-line"
                 ><span class="state-icon" aria-hidden="true"
                   ><svg viewBox="0 0 16 16">
@@ -297,11 +297,11 @@ import { CharacterLibraryComponent } from "./character-library";
         </div>
         <div class="drawer-section">
           <div class="eyebrow">PERSONALITY</div>
-          <p>{{ item.persona.personality }}</p>
+          <p>{{ item.persona.personality || "No personality added." }}</p>
         </div>
         <div class="drawer-section">
           <div class="eyebrow">BACKSTORY</div>
-          <p>{{ item.persona.background }}</p>
+          <p>{{ item.persona.background || "No backstory added." }}</p>
         </div>
         <div class="drawer-section">
           <div class="eyebrow">CURRENT TASK</div>
@@ -328,6 +328,10 @@ import { CharacterLibraryComponent } from "./character-library";
           <div class="eyebrow">ASSIGN A CHARACTER</div>
           @if (item.live; as agent) {
             <p class="assignment-note">Saved for this agent in <span [attr.title]="agent.workspace">{{ projectName(agent.workspace) }}</span>.</p>
+            @if (agent.review_assignment) {
+              <p class="assignment-note">The old settings saved a slot without its theme. Confirm this character or choose another.</p>
+              <button type="button" class="quiet-button" (click)="rebind(item, agent.agent_id)">Keep {{ item.persona.name }}</button>
+            }
             @if (agent.ambiguous) {
               <p class="binding-error">Multiple matches or the character is already in use. Choose a character below.</p>
             }
@@ -723,7 +727,7 @@ export class AppComponent implements OnInit {
     if (!item.live) return;
     this.api.rebind(item.live, id).subscribe({
       next: (live) => {
-        this.store.merge({...live, ambiguous: !!live.ambiguous});
+        this.store.merge({...live, review_assignment: !!live.review_assignment, ambiguous: !!live.ambiguous});
         const workspace = item.live?.workspace;
         const p = this.projects().find(project => project.label === workspace)?.personas.find(person => person.id === live.agent_id)
           ?? this.unassigned(live);
