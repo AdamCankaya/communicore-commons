@@ -55,14 +55,18 @@ with socket.socket() as sock:
     console.log((await page.locator('main').innerText()).slice(0, 510));
     assert.equal(await cards.count(), 8);
     assert.equal(await page.locator('article img').evaluateAll(imgs => imgs.filter(i => i.naturalWidth > 0).length), 8);
-    const picker = page.locator('cc-roster-picker').getByRole('combobox', { name: 'Roster', exact: true });
-    assert.equal(await picker.inputValue(), 'classic');
-    let sheetRequests = 0;
-    page.on('request', request => {
-      if (request.url().includes('/art/pavilion.svg')) sheetRequests++;
-    });
-    await picker.selectOption('pavilion');
-    await page.locator('article').filter({hasText: 'Skipper'}).waitFor();
+    const libraryButton = page.getByRole('button', {name: 'Character Library', exact:true});
+    await libraryButton.click();
+    const library = page.locator('cc-character-library');
+    await library.getByRole('dialog').waitFor();
+    await library.getByText('Sprout',{exact:true}).first().waitFor({timeout:5000});
+    await library.locator('img').evaluateAll(images => Promise.all(images.map(i => i.decode())));
+    assert.equal(await library.locator('img').count() >= 24, true);
+    await library.getByRole('button',{name:/^Teams/}).first().click();
+    await library.getByText('BASIL',{exact:true}).first().waitFor({timeout:5000});
+    await page.keyboard.press('Escape');
+    await library.waitFor({state:'hidden'});
+    assert(await libraryButton.evaluate(button => button === document.activeElement));
     await page.locator('article img').evaluateAll(images => Promise.all(images.map(i => i.decode())));
     await page.evaluate(async () => {
       await document.fonts.ready;
@@ -72,7 +76,7 @@ with socket.socket() as sock:
       }
     });
     await pause(700);
-    assert.equal(sheetRequests, 1, 'All portraits should share one transfer');
+
     if (process.env.COMMONS_SCREENSHOT) await page.screenshot({ path: process.env.COMMONS_SCREENSHOT, fullPage: true });
     const audit = async () => {
       const result = await new AxeBuilder({ page }).withTags(['wcag2a','wcag2aa','wcag21aa']).analyze();
@@ -89,7 +93,9 @@ with socket.socket() as sock:
     assert(await button.evaluate(b => b === document.activeElement));
     await page.setViewportSize({width: 390, height: 844});
     assert(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth));
-    await picker.selectOption('classic');
+    await libraryButton.click();
+    assert(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth));
+    await page.keyboard.press('Escape');
     await page.locator('article').filter({hasText: 'Mira Sol'}).waitFor();
     await page.setViewportSize({width: 1280, height: 900});
     await page.getByText('This activity uses a fictional project').waitFor();

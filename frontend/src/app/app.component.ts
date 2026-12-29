@@ -3,6 +3,7 @@ import {
   ChangeDetectionStrategy,
   Component,
   HostListener,
+  viewChild,
   OnInit,
   computed,
   inject,
@@ -16,12 +17,13 @@ import {
 } from "./services";
 import { Live, Persona, Project, WorkspacesPayload, statusLabel } from "./models";
 import { AgentVisibilityComponent, AgentVisibilityService } from "./agent-visibility";
+import { CharacterLibraryComponent } from "./character-library";
 import { RosterPicker } from "./roster-picker";
 
 @Component({
   selector: "cc-root",
   standalone: true,
-  imports: [DatePipe, RosterPicker, AgentVisibilityComponent],
+  imports: [DatePipe, CharacterLibraryComponent, RosterPicker, AgentVisibilityComponent],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
     <header class="topbar">
@@ -172,7 +174,12 @@ import { RosterPicker } from "./roster-picker";
         @if (hasLiveProjects()) {
           <cc-agent-visibility [projects]="projects()" [agents]="allAgents()" [projectFilter]="workspaceFilter()" />
         }
+        <button class="quiet-button library-toggle" type="button" (click)="openLibrary($event)">Character Library</button>
       </nav>
+      @if (libraryOpen()) {
+        <cc-character-library [library]="library()" [projects]="projects()" [agents]="allAgents()"
+          [error]="libraryError()" (close)="closeLibrary()" (save)="saveLibrary($event)" />
+      }
       <section
         class="roster"
         aria-label="Character roster"
@@ -376,6 +383,38 @@ export class AppComponent implements OnInit {
   private readonly visibility = inject(AgentVisibilityService);
   readonly allAgents = computed(() => Object.values(this.store.live()));
   readonly bindingError = signal("");
+  readonly libraryOpen = signal(false);
+  readonly libraryEditor = viewChild(CharacterLibraryComponent);
+  readonly libraryError = signal("");
+  private savingLibrary = false;
+
+  openLibrary(event: Event): void {
+    this.priorFocus = event.currentTarget as HTMLElement;
+    this.libraryError.set("");
+    this.libraryOpen.set(true);
+    setTimeout(() => document.querySelector<HTMLElement>("cc-character-library button")?.focus());
+  }
+  closeLibrary(): void {
+    this.libraryOpen.set(false);
+    this.priorFocus?.focus();
+  }
+  saveLibrary(data: Record<string, unknown>): void {
+    if (this.savingLibrary) return;
+    this.savingLibrary = true;
+    this.libraryError.set("");
+    this.api.saveLibrary(data).subscribe({
+      next: payload => {
+        this.savingLibrary = false;
+        this.workspacePayload.set(payload);
+        this.libraryEditor()?.completeSave();
+        this.announcement.set("Character Library updated.");
+      },
+      error: () => {
+        this.savingLibrary = false;
+        this.libraryError.set("Could not save. Check the name, members and portrait. Use PNG or JPEG up to 2 MiB.");
+      },
+    });
+  }
   readonly workspaceFilter = signal("all");
   readonly workspacePayload = signal<WorkspacesPayload | null>(null);
   readonly projectBusy = signal(false);
@@ -395,7 +434,7 @@ export class AppComponent implements OnInit {
   activeFor(label: string): number {
     return this.projects().find(p => p.label === label)?.active ?? 0;
   }
-  readonly library = computed(() => this.workspacePayload()?.library ?? {characters: [], teams: []});
+  readonly library = computed(() => this.workspacePayload()?.library ?? {characters: this.store.personas(), teams: []});
   readonly totalProjectActivity = computed(() => this.projects().reduce((sum, p) => sum + p.active, 0));
   readonly drawer = signal<{ persona: Persona; live?: Live; workspace?: string } | null>(null);
   readonly drawerView = computed(() => {
@@ -628,15 +667,16 @@ export class AppComponent implements OnInit {
     setTimeout(() => this.priorFocus?.focus(), 0);
   }
   @HostListener("document:keydown.escape") escape(): void {
-    if (this.drawer()) this.close();
+    if (this.libraryOpen()) this.closeLibrary();
+    else if (this.drawer()) this.close();
   }
   @HostListener("document:keydown", ["$event"]) trapFocus(
     event: KeyboardEvent,
   ): void {
-    if (event.key !== "Tab" || !this.drawer()) return;
-    const dialog = document.querySelector<HTMLElement>(".drawer"),
+    if (event.key !== "Tab" || !(this.drawer() || this.libraryOpen())) return;
+    const dialog = document.querySelector<HTMLElement>(this.libraryOpen() ? "cc-character-library" : ".drawer"),
       items = dialog?.querySelectorAll<HTMLElement>(
-        'button:not([disabled]),select:not([disabled]),a[href],[tabindex]:not([tabindex="-1"])',
+        'button:not([disabled]),select:not([disabled]),input:not([disabled]),textarea:not([disabled]),a[href],[tabindex]:not([tabindex="-1"])',
       );
     if (!items?.length) return;
     const first = items[0],

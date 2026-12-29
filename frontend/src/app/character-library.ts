@@ -1,0 +1,730 @@
+import {
+  ChangeDetectionStrategy,
+  Component,
+  computed,
+  input,
+  output,
+  signal,
+} from "@angular/core";
+import { projectDisplayName } from "./project-label";
+import { LibraryPayload, Live, Persona, Project, Team } from "./models";
+
+interface CharacterDraft {
+  id?: string;
+  name: string;
+  theme: string;
+  personality: string;
+  background: string;
+  roles: string;
+  portrait: string;
+}
+
+@Component({
+  selector: "cc-character-library",
+  standalone: true,
+  changeDetection: ChangeDetectionStrategy.OnPush,
+  template: `
+    <div class="library-backdrop" (click)="close.emit()">
+      <section
+        class="library"
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby="library-title"
+        (click)="$event.stopPropagation()"
+      >
+        <header class="library-head">
+          <div>
+            <span class="eyebrow">COMMUNICORE / CAST MANAGEMENT</span>
+            <h2 id="library-title">Character Library</h2>
+            <p>Browse characters and organize recurring agents into teams.</p>
+          </div>
+          <button
+            type="button"
+            class="icon-button"
+            aria-label="Close character library"
+            (click)="close.emit()"
+          >
+            ×
+          </button>
+        </header>
+        @if (error()) {
+          <p class="library-error" role="alert">{{ error() }}</p>
+        }
+        <nav class="library-tabs" aria-label="Library sections">
+          <button
+            type="button"
+            [class.selected]="tab() === 'characters'"
+            (click)="tab.set('characters')"
+          >
+            Characters <span>{{ library().characters.length }}</span></button
+          ><button
+            type="button"
+            [class.selected]="tab() === 'teams'"
+            (click)="tab.set('teams')"
+          >
+            Teams <span>{{ library().teams.length }}</span>
+          </button>
+        </nav>
+        @if (tab() === "characters") {
+          <div class="library-layout">
+            <section class="library-browser" aria-label="Browse characters">
+              <div class="library-tools">
+                <label class="sr-label" for="character-search"
+                  >Search characters</label
+                ><input
+                  id="character-search"
+                  type="search"
+                  placeholder="Search characters…"
+                  [value]="search()"
+                  (input)="search.set($any($event.target).value)"
+                /><label class="sr-label" for="character-theme"
+                  >Filter by theme</label
+                ><select
+                  id="character-theme"
+                  [value]="theme()"
+                  (change)="theme.set($any($event.target).value)"
+                >
+                  <option value="all">All themes</option>
+                  @for (value of themes(); track value) {
+                    <option [value]="value">{{ value }}</option>
+                  }</select
+                ><button
+                  type="button"
+                  class="gold-button"
+                  (click)="newCharacter()"
+                >
+                  + New character
+                </button>
+              </div>
+              <div class="character-grid">
+                @for (person of visibleCharacters(); track person.id) {
+                  <button
+                    type="button"
+                    class="character-card"
+                    [class.active]="selectedId() === person.id"
+                    (click)="selectedId.set(person.id)"
+                  >
+                    <img
+                      [src]="
+                        person.avatar_sprite ||
+                        person.avatar_url ||
+                        person.avatar
+                      "
+                      [alt]="person.name + ' portrait'"
+                      loading="lazy"
+                    /><strong>{{ person.name }}</strong
+                    ><small>{{ person.theme || "Custom" }}</small>
+                    @if (assignmentCount(person.id)) {
+                      <span class="usage"
+                        >{{ assignmentCount(person.id) }} active</span
+                      >
+                    }
+                  </button>
+                } @empty {
+                  <p class="library-empty">No characters match this search.</p>
+                }
+              </div>
+            </section>
+            <aside class="profile" aria-label="Character profile">
+              @if (selected(); as person) {
+                <img
+                  class="profile-image"
+                  [src]="
+                    person.avatar_sprite || person.avatar_url || person.avatar
+                  "
+                  [alt]="person.name + ' portrait'"
+                /><span class="eyebrow">{{
+                  person.theme || "Custom character"
+                }}</span>
+                <h3>{{ person.name }}</h3>
+                @if (person.role_tags.length) {
+                  <p class="tags">{{ person.role_tags.join(" · ") }}</p>
+                }
+                <div class="profile-copy">
+                  <strong>Personality</strong>
+                  <p>{{ person.personality || "No personality note yet." }}</p>
+                  <strong>Backstory</strong>
+                  <p>{{ person.background || "No backstory yet." }}</p>
+                </div>
+                <p class="profile-usage">
+                  {{ assignmentCount(person.id) }} current agent assignments
+                </p>
+                @if (person.custom) {
+                  <button
+                    type="button"
+                    class="quiet-button"
+                    (click)="editCharacter(person)"
+                  >
+                    Edit character
+                  </button>
+                }
+              } @else {
+                <p class="library-empty">
+                  Choose a character to see its profile.
+                </p>
+              }
+            </aside>
+          </div>
+          @if (editingCharacter()) {
+            <form class="edit-form" (submit)="saveCharacter($event)">
+              <div class="form-title">
+                <h3>
+                  {{
+                    editingCharacter()?.id ? "Edit character" : "New character"
+                  }}
+                </h3>
+                <button
+                  type="button"
+                  class="text-button"
+                  (click)="editingCharacter.set(null)"
+                >
+                  Cancel
+                </button>
+              </div>
+              <label
+                >Name<input
+                  required
+                  maxlength="80"
+                  [value]="editingCharacter()?.name || ''"
+                  (input)="
+                    patchCharacter('name', $any($event.target).value)
+                  " /></label
+              ><label
+                >Theme<input
+                  maxlength="50"
+                  [value]="editingCharacter()?.theme || ''"
+                  (input)="
+                    patchCharacter('theme', $any($event.target).value)
+                  " /></label
+              ><label
+                >Personality<textarea
+                  rows="2"
+                  [value]="editingCharacter()?.personality || ''"
+                  (input)="
+                    patchCharacter('personality', $any($event.target).value)
+                  "
+                ></textarea></label
+              ><label
+                >Backstory<textarea
+                  rows="2"
+                  [value]="editingCharacter()?.background || ''"
+                  (input)="
+                    patchCharacter('background', $any($event.target).value)
+                  "
+                ></textarea></label
+              ><label
+                >Specialties, separated by commas<input
+                  [value]="editingCharacter()?.roles || ''"
+                  (input)="
+                    patchCharacter('roles', $any($event.target).value)
+                  " /></label
+              ><label
+                >Portrait image<input
+                  type="file"
+                  accept="image/png,image/jpeg"
+                  (change)="readPortrait($event)"
+              /></label>
+              @if (formError()) {
+                <p class="library-error" role="alert">{{ formError() }}</p>
+              }
+              <button type="submit" class="gold-button">Save character</button>
+            </form>
+          }
+        } @else {
+          <section class="teams-area">
+            <div class="teams-toolbar">
+              <div>
+                <h3>Teams</h3>
+                <p>
+                  Group recurring characters and add matching names for their
+                  agents.
+                </p>
+              </div>
+              <button type="button" class="gold-button" (click)="newTeam()">
+                + New team
+              </button>
+            </div>
+            <div class="team-list">
+              @for (team of library().teams; track team.id) {
+                <article
+                  class="team-card"
+                  [class.team-selected]="editingTeam()?.id === team.id"
+                >
+                  <button
+                    type="button"
+                    class="team-summary"
+                    (click)="
+                      editingTeam.set(
+                        editingTeam()?.id === team.id ? null : copyTeam(team)
+                      )
+                    "
+                  >
+                    <span class="team-count">{{
+                      team.members.length.toString().padStart(2, "0")
+                    }}</span
+                    ><span class="team-info"
+                      ><strong>{{ team.name }}</strong
+                      ><small
+                        >{{ team.builtin ? "Built-in team" : "Custom team" }} ·
+                        {{ projectsUsing(team.id).length }} projects</small
+                      ></span
+                    ><span aria-hidden="true">{{
+                      editingTeam()?.id === team.id ? "−" : "+"
+                    }}</span>
+                  </button>
+                  @if (editingTeam()?.id === team.id) {
+                    <div class="team-detail">
+                      @if (!team.builtin) {
+                        <label
+                          >Team name<input
+                            [value]="editingTeam()?.name || ''"
+                            (input)="patchTeamName($any($event.target).value)"
+                        /></label>
+                        <div class="team-actions">
+                          <button
+                            type="button"
+                            class="danger-button"
+                            (click)="deleteTeam(team)"
+                          >
+                            Delete team
+                          </button>
+                        </div>
+                      } @else {
+                        <p class="profile-usage">
+                          Built-in team. Duplicate it to change its members or
+                          matching names.
+                        </p>
+                        <div class="team-picker">
+                          @for (
+                            person of teamCharacters(team);
+                            track person.id
+                          ) {
+                            <div class="team-pick">
+                              <img
+                                [src]="
+                                  person.avatar_sprite ||
+                                  person.avatar_url ||
+                                  person.avatar
+                                "
+                                [alt]="person.name"
+                              /><span>{{ person.name }}</span
+                              ><small>{{ aliasesFor(team, person.id) }}</small>
+                            </div>
+                          }
+                        </div>
+                        <button
+                          type="button"
+                          class="quiet-button"
+                          (click)="duplicateTeam(team)"
+                        >
+                          Duplicate to customize
+                        </button>
+                      }
+                      @if (!team.builtin) {
+                        <h4>Characters and matching names</h4>
+                        <div class="team-members">
+                          @for (
+                            person of teamCharacters(editingTeam() || team);
+                            track person.id
+                          ) {
+                            <div class="team-member">
+                              <img
+                                [src]="
+                                  person.avatar_sprite ||
+                                  person.avatar_url ||
+                                  person.avatar
+                                "
+                                [alt]="person.name"
+                              /><span
+                                ><strong>{{ person.name }}</strong
+                                ><input
+                                  [attr.aria-label]="
+                                    'Matching aliases for ' + person.name
+                                  "
+                                  [value]="
+                                    aliasesFor(editingTeam() || team, person.id)
+                                  "
+                                  placeholder="Alias, another alias"
+                                  (input)="
+                                    patchAliases(
+                                      editingTeam() || team,
+                                      person.id,
+                                      $any($event.target).value
+                                    )
+                                  "
+                              /></span>
+                              @if (memberActiveCount(person.id)) {
+                                <small
+                                  >{{
+                                    memberActiveCount(person.id)
+                                  }}
+                                  active</small
+                                >
+                              }
+                              <button
+                                type="button"
+                                class="remove-member"
+                                [attr.aria-label]="
+                                  'Remove ' + person.name + ' from team'
+                                "
+                                (click)="
+                                  removeMember(editingTeam() || team, person.id)
+                                "
+                              >
+                                ×
+                              </button>
+                            </div>
+                          } @empty {
+                            <p class="library-empty">
+                              This team has no members yet.
+                            </p>
+                          }
+                        </div>
+                        <h4>Pick another character</h4>
+                        <div class="team-picker">
+                          @for (
+                            person of availableCharacters(
+                              editingTeam() || team
+                            );
+                            track person.id
+                          ) {
+                            <button
+                              type="button"
+                              class="team-pick"
+                              [attr.aria-label]="
+                                'Add ' + person.name + ' to team'
+                              "
+                              (click)="
+                                addMember(editingTeam() || team, person.id)
+                              "
+                            >
+                              <img
+                                [src]="
+                                  person.avatar_sprite ||
+                                  person.avatar_url ||
+                                  person.avatar
+                                "
+                                [alt]="person.name"
+                              /><span>{{ person.name }}</span
+                              ><small>{{ person.theme || "Custom" }}</small>
+                            </button>
+                          }
+                        </div>
+                      }
+                      @if (projectsUsing(team.id).length) {
+                        <p class="used-by">
+                          Used by {{ projectsUsing(team.id).join(", ") }}
+                        </p>
+                      }
+                      @if (!team.builtin) {
+                        <button
+                          type="button"
+                          class="gold-button save-team"
+                          (click)="saveTeam(team)"
+                        >
+                          Save team changes
+                        </button>
+                      }
+                    </div>
+                  }
+                </article>
+              } @empty {
+                <p class="library-empty">
+                  No teams yet. Create one for recurring agents.
+                </p>
+              }
+            </div>
+            @if (editingTeam() && !editingTeam()?.id) {
+              <form
+                class="edit-form team-new-form"
+                (submit)="createTeam($event)"
+              >
+                <h3>New team</h3>
+                <label
+                  >Name<input
+                    required
+                    [value]="editingTeam()?.name || ''"
+                    (input)="patchTeamName($any($event.target).value)"
+                /></label>
+                <h4>Choose members</h4>
+                <div class="team-picker">
+                  @for (person of library().characters; track person.id) {
+                    <button
+                      type="button"
+                      class="team-pick"
+                      [class.active]="hasDraftMember(person.id)"
+                      (click)="toggleDraftMember(person)"
+                    >
+                      <img
+                        [src]="
+                          person.avatar_sprite ||
+                          person.avatar_url ||
+                          person.avatar
+                        "
+                        [alt]="person.name"
+                      /><span>{{ person.name }}</span
+                      ><small>{{ person.theme || "Custom" }}</small>
+                    </button>
+                  }
+                </div>
+                @for (member of editingTeam()?.members || []; track member.id) {
+                  <label
+                    >Aliases for {{ characterName(member.id)
+                    }}<input
+                      [value]="member.aliases.join(', ')"
+                      (input)="
+                        patchAliases(
+                          editingTeam()!,
+                          member.id,
+                          $any($event.target).value
+                        )
+                      "
+                  /></label>
+                }
+                <button type="submit" class="gold-button">Create team</button>
+              </form>
+            }
+          </section>
+        }
+      </section>
+    </div>
+  `,
+  styleUrl: "./character-library.css",
+})
+export class CharacterLibraryComponent {
+  readonly library = input.required<LibraryPayload>();
+  readonly projects = input.required<Project[]>();
+  readonly agents = input.required<Live[]>();
+  readonly error = input("");
+  readonly save = output<Record<string, unknown>>();
+  readonly close = output<void>();
+  readonly tab = signal<"characters" | "teams">("characters");
+  readonly search = signal("");
+  readonly theme = signal("all");
+  readonly selectedId = signal<string | null>(null);
+  readonly editingCharacter = signal<CharacterDraft | null>(null);
+  readonly editingTeam = signal<(Team & { name: string }) | null>(null);
+  readonly formError = signal("");
+  readonly themes = computed(() =>
+    [
+      ...new Set(this.library().characters.map((p) => p.theme || "Custom")),
+    ].sort(),
+  );
+  readonly visibleCharacters = computed(() => {
+    const query = this.search().trim().toLocaleLowerCase();
+    return this.library().characters.filter(
+      (p) =>
+        (this.theme() === "all" || (p.theme || "Custom") === this.theme()) &&
+        (!query ||
+          [p.name, p.personality, p.background, ...(p.role_tags || [])]
+            .join(" ")
+            .toLocaleLowerCase()
+            .includes(query)),
+    );
+  });
+  readonly selected = computed(
+    () =>
+      this.visibleCharacters().find((p) => p.id === this.selectedId()) ??
+      this.visibleCharacters()[0] ??
+      null,
+  );
+  teamCharacters(team: Team) {
+    return team.members
+      .map((m) => this.library().characters.find((p) => p.id === m.id))
+      .filter((p): p is Persona => !!p);
+  }
+  availableCharacters(team: Team) {
+    return this.library().characters.filter(
+      (p) => !team.members.some((m) => m.id === p.id),
+    );
+  }
+  assignmentCount(id: string) {
+    return this.agents().filter(
+      (a) => a.agent_id === id && a.status !== "stale",
+    ).length;
+  }
+  memberActiveCount(id: string) {
+    return this.assignmentCount(id);
+  }
+  projectsUsing(id: string) {
+    return this.projects()
+      .filter((p) => p.teams?.includes(id))
+      .map((p) => projectDisplayName(p.label, this.projects()));
+  }
+  aliasesFor(team: Team, id: string) {
+    return team.members.find((m) => m.id === id)?.aliases.join(", ") ?? "";
+  }
+  patchAliases(team: Team, id: string, raw: string) {
+    this.editingTeam.set({
+      ...team,
+      members: team.members.map((m) =>
+        m.id === id
+          ? {
+              ...m,
+              aliases: raw
+                .split(",")
+                .map((v) => v.trim())
+                .filter(Boolean),
+            }
+          : m,
+      ),
+    });
+  }
+  addMember(team: Team, id: string) {
+    if (id)
+      this.editingTeam.set({
+        ...team,
+        members: [...team.members, { id, aliases: [] }],
+      });
+  }
+  removeMember(team: Team, id: string) {
+    this.editingTeam.set({
+      ...team,
+      members: team.members.filter((member) => member.id !== id),
+    });
+  }
+  copyTeam(team: Team): Team {
+    return {
+      ...team,
+      members: team.members.map((member) => ({
+        ...member,
+        aliases: [...member.aliases],
+      })),
+    };
+  }
+  characterName(id: string): string {
+    return (
+      this.library().characters.find((person) => person.id === id)?.name ?? id
+    );
+  }
+  hasDraftMember(id: string): boolean {
+    return !!this.editingTeam()?.members.some((member) => member.id === id);
+  }
+  toggleDraftMember(person: Persona): void {
+    const draft = this.editingTeam();
+    if (!draft) return;
+    const members = draft.members.some((member) => member.id === person.id)
+      ? draft.members.filter((member) => member.id !== person.id)
+      : [...draft.members, { id: person.id, aliases: [] }];
+    this.editingTeam.set({ ...draft, members });
+  }
+  completeSave(): void {
+    this.editingCharacter.set(null);
+    this.editingTeam.set(null);
+    this.formError.set("");
+  }
+  patchTeamName(name: string) {
+    const team = this.editingTeam();
+    if (team) this.editingTeam.set({ ...team, name });
+  }
+  deleteTeam(team: Team) {
+    if (
+      window.confirm(
+        "Delete " +
+          team.name +
+          " and remove it from all projects? Characters will be kept.",
+      )
+    ) {
+      this.save.emit({ action: "delete-team", id: team.id });
+    }
+  }
+  saveTeam(team: Team) {
+    const draft = this.editingTeam();
+    if (draft?.name.trim())
+      this.save.emit({
+        action: "team",
+        id: team.id,
+        name: draft.name.trim(),
+        members: draft.members,
+      });
+  }
+  newTeam() {
+    this.tab.set("teams");
+    this.editingTeam.set({ id: "", name: "", builtin: false, members: [] });
+  }
+  createTeam(event: Event) {
+    event.preventDefault();
+    const d = this.editingTeam();
+    if (d?.name.trim())
+      this.save.emit({
+        action: "team",
+        name: d.name.trim(),
+        members: d.members,
+      });
+  }
+  duplicateTeam(team: Team) {
+    this.editingTeam.set({
+      ...team,
+      id: "",
+      name: team.name + " copy",
+      builtin: false,
+      members: team.members.map((m) => ({ ...m, aliases: [...m.aliases] })),
+    });
+  }
+  newCharacter() {
+    this.editingCharacter.set({
+      name: "",
+      theme: "Custom",
+      personality: "",
+      background: "",
+      roles: "",
+      portrait: "",
+    });
+  }
+  editCharacter(person: Persona) {
+    this.editingCharacter.set({
+      id: person.id,
+      name: person.name,
+      theme: person.theme || "Custom",
+      personality: person.personality,
+      background: person.background,
+      roles: (person.role_tags || []).join(", "),
+      portrait: "",
+    });
+  }
+  patchCharacter(key: keyof CharacterDraft, value: string) {
+    const d = this.editingCharacter();
+    if (d) this.editingCharacter.set({ ...d, [key]: value });
+  }
+  async readPortrait(event: Event) {
+    const file = (event.target as HTMLInputElement).files?.[0];
+    if (!file) return;
+    if (
+      !["image/png", "image/jpeg"].includes(file.type) ||
+      file.size > 2 * 1024 * 1024
+    ) {
+      this.formError.set("Choose a PNG or JPEG image up to 2 MiB.");
+      return;
+    }
+    const data = await new Promise<string>((resolve) => {
+      const reader = new FileReader();
+      reader.onload = () => resolve(String(reader.result));
+      reader.onerror = () => resolve("");
+      reader.readAsDataURL(file);
+    });
+    if (!data) {
+      this.formError.set("Could not read this image.");
+      return;
+    }
+    this.formError.set("");
+    this.patchCharacter("portrait", data);
+  }
+  saveCharacter(event: Event) {
+    event.preventDefault();
+    const d = this.editingCharacter();
+    if (!d?.name.trim()) return;
+    this.save.emit({
+      action: "character",
+      ...(d.id ? { id: d.id } : {}),
+      name: d.name.trim(),
+      theme: d.theme.trim() || "Custom",
+      personality: d.personality.trim(),
+      background: d.background.trim(),
+      role_tags: d.roles
+        .split(",")
+        .map((v: string) => v.trim())
+        .filter(Boolean),
+      ...(d.portrait ? { portrait: d.portrait } : {}),
+    });
+  }
+}
