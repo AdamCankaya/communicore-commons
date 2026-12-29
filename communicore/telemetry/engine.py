@@ -47,6 +47,40 @@ def _safe_metadata(value, redact_env: bool, redact_paths: bool) -> str:
     return redact(value.strip(), redact_env=redact_env, redact_paths=redact_paths, max_chars=80)
 
 
+def _turn_read_only(payload: dict) -> bool | None:
+    """Only an explicit read-only sandbox can establish the badge."""
+    policy = payload.get("sandbox_policy")
+    mode = policy.get("type") if isinstance(policy, dict) else None
+    if mode in ("workspace-write", "danger-full-access"):
+        return False
+    if mode != "read-only":
+        return None
+    profile = payload.get("permission_profile", {})
+    if not isinstance(profile, dict):
+        return None
+    for fs in (profile.get("file_system"), payload.get("file_system_sandbox_policy")):
+        if fs is None:
+            continue
+        if not isinstance(fs, dict) or fs.get("type") not in (None, "restricted"):
+            return None
+        entries = fs.get("entries", [])
+        if not isinstance(entries, list) or any(
+            not isinstance(entry, dict) or entry.get("access") not in ("read", "deny")
+            for entry in entries
+        ):
+            return None
+    return True
+
+
+def _is_subagent(raw: dict) -> bool:
+    if isinstance(raw.get("is_subagent"), bool):
+        return raw["is_subagent"]
+    if raw.get("parent_thread_id"):
+        return True
+    source = raw.get("source")
+    return isinstance(source, dict) and ("subagent" in source or "thread_spawn" in source)
+
+
 def replay(path: str | Path) -> Iterator[dict]:
     """Read normalized JSONL fixture records, skipping malformed/incomplete rows."""
     with Path(path).open("r", encoding="utf-8") as stream:
@@ -95,7 +129,7 @@ class Engine:
         }
         active_by_scope: dict[str, set[str]] = {}
         for (_, runtime), state in self._states.items():
-            if state.get("status") != "stale":
+            if state.get("status") != "stale" or not state.get("is_subagent"):
                 active_by_scope.setdefault(state.get("_scope", ""), set()).add(runtime)
         for state in self._states.values():
             project = Path(state.get("_canonical_workspace", ""))
@@ -116,6 +150,7 @@ class Engine:
                        if not key.startswith("_") and key != "history"}
             state["history"].append(dict(updated))
             self.publish(dict(updated))
+        self.refresh_title_matches()
 
     def _project_for(self, path: Path) -> Path | None:
         roots = self._projects if self._projects_configured else {
@@ -134,7 +169,9 @@ class Engine:
         if not nickname and runtime_id:
             titles = {
                 title for agent_id in ids
-                for title in _as_values(personas.get(agent_id, {}).get("match_thread_titles"))
+                for title in [personas.get(agent_id, {}).get("name"),
+                              *_as_values(personas.get(agent_id, {}).get("match_thread_titles"))]
+                if title
             }
             candidate_indexes = [Path(index_path)] if index_path else []
             if not candidate_indexes:
@@ -214,8 +251,12 @@ class Engine:
             turns = max(0, int(raw.get("turn_count", 0)))
         except (ValueError, TypeError):
             turns = 0
+        # Top-level leases remain reserved through idle/stale states. Active
+        # workers also keep their leases until they become stale.
         active = {key[1] for key, state in self._states.items()
-                  if state["_scope"] == scope and state["status"] != "stale"}
+                  if state["_scope"] == scope
+                  and (state.get("status") != "stale" or
+                       (_is_subagent(raw) and not state.get("is_subagent")))}
         nickname = _safe_metadata(raw.get("agent_nickname") or raw.get("agentNickname"),
                                   getattr(self.config, "redact_env", True),
                                   getattr(self.config, "redact_paths", True))
@@ -245,6 +286,13 @@ class Engine:
             event["agent_nickname"] = nickname
         if role:
             event["agent_role"] = role
+        event["is_subagent"] = _is_subagent(raw)
+        if isinstance(raw.get("ide_open"), bool):
+            event["ide_open"] = raw["ide_open"]
+        if isinstance(raw.get("thread_title"), str):
+            event["thread_title"] = redact(" ".join(raw["thread_title"].split()), max_chars=100)
+        permission = raw.get("read_only")
+        event["read_only"] = permission if status != "stale" and isinstance(permission, bool) else None
         detail = raw.get("detail") or raw.get("tool_name") or raw.get("event") or ""
         detail = redact(detail, redact_env=getattr(self.config, "redact_env", True), redact_paths=getattr(self.config, "redact_paths", True), max_chars=400)
         if detail:
@@ -258,9 +306,14 @@ class Engine:
         key = (event["workspace"], event["runtime_id"])
         old = self._states.get(key)
         if old:
+            for field in ("thread_title", "ide_open"):
+                if field in old and field not in event:
+                    event[field] = old[field]
             for field in ("agent_nickname", "agent_role"):
                 if not event.get(field) and old.get(field):
                     event[field] = old[field]
+            if "is_subagent" not in raw:
+                event["is_subagent"] = old.get("is_subagent", False)
         if old and all(event.get(k) == old.get(k) for k in (*event, "detail")):
             old["_heartbeat"] = time.monotonic()
             return event
@@ -275,7 +328,10 @@ class Engine:
                                                    self._canonical_for_label(event["workspace"])))
         runtime_index = self._runtime_index_paths.pop(event["runtime_id"], None)
         if runtime_index:
+            state["_rollout_index"] = runtime_index
             state["_session_index_path"] = runtime_index
+        elif old and old.get("_rollout_index"):
+            state["_rollout_index"] = state["_session_index_path"] = old["_rollout_index"]
         else:
             indexes = [
                 index for configured in getattr(self.config, "codex_paths", [])
@@ -310,14 +366,70 @@ class Engine:
                 continue
             state["agent_id"] = self.bindings.assign(state.get("_scope", ""), runtime_id, self.ids)
 
-    def rebind(self, workspace: str, runtime_id: str, agent_id: str) -> dict:
+    def _title_target(self, state: dict) -> str | None:
+        index = state.get("_session_index_path")
+        if state.get("is_subagent") or not index:
+            return None
+        project = Path(state["_canonical_workspace"])
+        return self._preferred_agent("", "", project, self._projects.get(project, []),
+                                     state["runtime_id"], index)
+
+    def refresh_title_matches(self) -> None:
+        """Pick up renamed conversations even when their rollouts are idle."""
+        by_index: dict[str, set[str]] = {}
+        for state in self._states.values():
+            if state.get("_rollout_index") and not state.get("is_subagent"):
+                by_index.setdefault(state["_rollout_index"], set()).add(state["runtime_id"])
+        labels = {index: self._session_titles.display_titles(Path(index), ids)
+                  for index, ids in by_index.items()}
+        for (workspace, runtime), state in list(self._states.items()):
+            index = state.get("_rollout_index")
+            if index and not state.get("is_subagent"):
+                title = labels[index].get(runtime) or None
+                if title != state.get("thread_title"):
+                    state["thread_title"] = title
+                    self.publish({k: v for k, v in state.items() if not k.startswith("_") and k != "history"})
+            target = self._title_target(state)
+            if target and target != state["agent_id"]:
+                try:
+                    self.rebind(workspace, runtime, target, automatic=True)
+                except ValueError:
+                    # A manual binding or another top-level thread owns this portrait.
+                    continue
+
+    def rebind(self, workspace: str, runtime_id: str, agent_id: str, *, automatic=False) -> dict:
         state = self._states.get((workspace, runtime_id))
         if state is None:
             raise ValueError("runtime is not active")
-        self.bindings.rebind(state["_scope"], runtime_id, agent_id)
+        active_runtime_ids = {
+            key[1] for key, candidate in self._states.items()
+            if candidate["_scope"] == state["_scope"]
+            and not candidate.get("is_subagent", False)
+            and (state.get("is_subagent") or candidate.get("status") != "stale" or automatic)
+            and (not automatic or self._title_target(candidate) == agent_id)
+        }
+        displaced = self.bindings.rebind(
+            state["_scope"], runtime_id, agent_id,
+            active_runtime_ids=active_runtime_ids,
+            fallback_agent_id=state.get("agent_id"), automatic=automatic,
+        )
         state["agent_id"] = agent_id
         event = {k: v for k, v in state.items() if not k.startswith("_") and k != "history"}
+        displaced_event = None
+        if displaced:
+            displaced_runtime, displaced_agent = displaced
+            displaced_state = self._states.get((workspace, displaced_runtime))
+            if displaced_state is not None and displaced_agent:
+                displaced_state["agent_id"] = displaced_agent
+                displaced_event = {
+                    k: v for k, v in displaced_state.items() if not k.startswith("_") and k != "history"
+                }
+            elif displaced_state is not None:
+                # No prior lease to preserve. Keep old display cards from blocking available choices.
+                self._states.pop((workspace, displaced_runtime), None)
         self.publish(dict(event))
+        if displaced_event:
+            self.publish(displaced_event)
         return event
 
     def reap(self) -> None:
@@ -325,6 +437,7 @@ class Engine:
         for state in self._states.values():
             if state["status"] != "stale" and time.monotonic() - state["_heartbeat"] > timeout:
                 state["status"] = "stale"
+                state["read_only"] = None
                 state["ts"] = _now()
                 event = {k: v for k, v in state.items() if not k.startswith("_") and k != "history"}
                 state["history"].append(dict(event))
@@ -345,7 +458,7 @@ class Engine:
                     pass
         return sorted(paths)
 
-    def poll(self, paths=None) -> int:
+    def poll(self, paths=None, *, refresh_titles=True) -> int:
         """Read appended JSONL data from configured folders, handling replacement/truncation."""
         count = 0
         for path in self.discover() if paths is None else paths:
@@ -394,6 +507,8 @@ class Engine:
                     self._files[path] = ((stat.st_dev, stat.st_ino), stream.tell())
             except OSError:
                 continue
+        if refresh_titles:
+            self.refresh_title_matches()
         return count
 
     def _parse_line(self, path, line, metadata_only=False):
@@ -407,11 +522,12 @@ class Engine:
                 self._sessions.pop(path, None)
                 self._decode_rollout(path, raw)
                 return 0
-            if metadata_only or len(line) > 65536:
+            if metadata_only or (len(line) > 65536 and raw.get("type") != "turn_context"):
                 return 0
             if "runtime_id" in raw and "workspace" in raw and "status" in raw:
                 event = {k: raw[k] for k in ("runtime_id", "workspace", "status", "current_task",
-                                             "turn_count", "ts", "tool_name") if k in raw}
+                                             "turn_count", "ts", "tool_name", "read_only", "ide_open",
+                                             "is_subagent", "thread_title") if k in raw}
             else:
                 event = self._decode_rollout(path, raw)
             return int(bool(event and self.ingest(event)))
@@ -439,10 +555,14 @@ class Engine:
             # Codex session_meta includes these for AgentControl-spawned
             # subagents. Some rollout versions place them under source.thread_spawn.
             source = payload.get("source")
-            spawn = source.get("subagent", {}).get("thread_spawn") if isinstance(source, dict) else None
+            subagent_source = source.get("subagent") if isinstance(source, dict) else None
+            spawn = subagent_source.get("thread_spawn") if isinstance(subagent_source, dict) else None
             if not isinstance(spawn, dict) and isinstance(source, dict):
                 spawn = source.get("thread_spawn")
             spawn = spawn if isinstance(spawn, dict) else {}
+            meta["is_subagent"] = bool(payload.get("parent_thread_id") or
+                                       (isinstance(source, dict) and
+                                        ("subagent" in source or "thread_spawn" in source)))
             nickname = payload.get("agent_nickname") or payload.get("agentNickname")
             role = payload.get("agent_role") or payload.get("agentRole")
             meta["agent_nickname"] = str(nickname or spawn.get("agent_nickname") or spawn.get("agentNickname") or "")
@@ -460,6 +580,18 @@ class Engine:
         if project is None:
             return None
         root = project
+        if kind == "turn_context":
+            # Permission changes do not count as activity or extend the heartbeat.
+            turn = payload.get("turn_id")
+            if turn and meta.get("turn_id") and turn != meta["turn_id"]:
+                return None
+            permission = _turn_read_only(payload)
+            meta["read_only"] = permission
+            state = self._states.get((workspace_label(root), meta["thread"]))
+            if state and state["status"] != "stale" and state.get("read_only") != permission:
+                state["read_only"] = permission
+                self.publish({k: v for k, v in state.items() if not k.startswith("_") and k != "history"})
+            return None
         event_kind = payload.get("type") if kind in {"event_msg", "response_item"} else kind
         event_kind = str(event_kind or "")
         status, task, detail = None, "", ""
@@ -467,6 +599,7 @@ class Engine:
             turn = payload.get("turn_id")
             if turn and turn == meta.get("turn_id"):
                 return None
+            meta.pop("read_only", None)
             meta["turn_id"] = turn
             meta["turns"] += 1
             status = "thinking"
@@ -494,6 +627,8 @@ class Engine:
         if index_path:
             self._runtime_index_paths[meta["thread"]] = str(index_path)
         return {"runtime_id": meta["thread"], "parent_thread_id": meta.get("parent"),
+                "is_subagent": bool(meta.get("is_subagent", False)),
+                "read_only": meta.get("read_only"),
                 "_canonical_workspace": str(root), "workspace": str(root), "status": status,
                 "current_task": task, "turn_count": meta["turns"], "detail": detail,
                 "agent_nickname": meta.get("agent_nickname", ""),

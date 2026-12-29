@@ -4,11 +4,11 @@ Run under a trusted local account. Never expose the listener through a proxy, co
 
 The first live start generates .ingest-token beside config.toml. Protect this directory with operating system permissions. To rotate the credential, stop the service, remove the token file and restart, then update hook clients. Demo Mode disables hook ingestion and uses an in-memory database.
 
-Choose only project roots you want displayed. A watch folder is a source of records, not authorization to show every workspace it contains. Avoid watching the whole home directory. Treat selected files and local hook producers as trusted. They can claim project identities. The service reads existing source files without sanitizing those originals.
+Choose only project roots you want displayed. A watch folder is a source of records, not authorization to show every project it contains. Avoid watching the whole home directory. Treat selected files and local hook producers as trusted. They can claim project identities. The service reads existing source files without sanitizing those originals.
 
-The rollout adapter discards reasoning, command arguments and output bodies. The redactor masks common credentials, bearer strings, recognized environment assignments and home-directory prefixes. Large Git diffs are suppressed and excerpts are length limited before entering history or SSE. Matching is heuristic. Secret fragments, arbitrary prose, uncommon credentials, filenames, workspace basenames and runtime identifiers can still be sensitive. Use opaque IDs and short, pre-sanitized hook text. Disable optional redaction only for controlled fixtures.
+The rollout adapter discards reasoning, command arguments and output bodies. The redactor masks common credentials, bearer strings, recognized environment assignments and home-directory prefixes. Large Git diffs are suppressed and excerpts are length limited before entering history or SSE. Matching is heuristic. Secret fragments, arbitrary prose, uncommon credentials, filenames, project basenames and runtime identifiers can still be sensitive. Use opaque IDs and short, pre-sanitized hook text. Disable optional redaction only for controlled fixtures.
 
-SQLite contains runtime identifiers, character IDs and workspace hashes. These hashes distinguish projects and do not provide anonymity. To reset leases, stop the daemon and move bindings.sqlite and any matching WAL and SHM files to protected storage. Do not commit local config, tokens, databases or real transcripts.
+SQLite contains runtime identifiers, character IDs and project hashes. These hashes distinguish projects and do not provide anonymity. To reset leases, stop the daemon and move bindings.sqlite and any matching WAL and SHM files to protected storage. Do not commit local config, tokens, databases or real transcripts.
 
 Use trusted portrait assets. The media endpoint scopes filenames to the configured folder and sends a restrictive content security policy. Portrait bytes are served to local clients. Review image metadata before sharing screenshots.
 
@@ -17,3 +17,7 @@ Use trusted portrait assets. The media endpoint scopes filenames to the configur
 Adding a project authorizes monitoring of telemetry under that root, including subdirectories. Select the narrowest directory you need. Removing a nested root leaves it within scope if you also monitor a parent folder. Remove the parent to exclude its subtree. Removal does not erase project files or historical SQLite leases. Project paths are stored locally in config.toml. The dashboard receives hashed labels and accepts only registered roster keys. Nicknames and roles are display and matching hints and never grant permissions.
 
 Thread-title matching is opt-in per character. For matching rosters, the daemon checks up to the last 4 MiB of the adjacent session index and considers up to 50,000 recent thread IDs. It retains only the latest exact allowlisted matches in memory. Matching rules are excluded from browser roster responses. Keep your local config and any private roster files outside version control.
+
+## Conversation visibility
+
+For monitored Codex rollouts the dashboard displays a shortened, redacted conversation title when the local session index provides one. Avoid sensitive names. Visibility choices are display preferences. They do not stop collection for a monitored project. Browser storage holds the project ID, display mode and chosen runtime IDs. Remove the project to stop monitoring it, taking account of any monitored parent folders.

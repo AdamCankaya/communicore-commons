@@ -49,7 +49,7 @@ def test_pavilion_roster_and_avatar_hash():
         f"pavilion-{i:02d}.svg" for i in range(1, 9)
     ]
     assert [agent["id"] for agent in agents] == [f"{i:02d}" for i in range(1, 9)]
-    assert next(agent for agent in agents if agent["id"] == "03")["read_only"] is True
+    assert all("read_only" not in agent for agent in agents)
     body, mime, version = avatars.read(cfg, agents[0])
     assert body and mime == "image/svg+xml" and agents[0]["avatar_version"] == version
 
@@ -60,6 +60,20 @@ def test_roster_rejects_unsafe_avatar(tmp_path):
     cfg = config.Config("127.0.0.1", 4747, roster_path, tmp_path, [], [], [tmp_path], 120, 100, True, True, tmp_path / "config.toml")
     with pytest.raises((ValueError, FileNotFoundError)):
         roster.load(cfg)
+
+
+def test_custom_roster_ignores_legacy_read_only_claim(tmp_path):
+    roster_path = tmp_path / "roster.json"
+    roster_path.write_text(json.dumps([{
+        "id": "worker", "name": "Worker", "avatar": "worker.svg",
+        "personality": "Helpful", "background": "A worker.", "role_tags": ["helper"],
+        "read_only": True,
+    }]), encoding="utf-8")
+    (tmp_path / "worker.svg").write_text("<svg/>", encoding="utf-8")
+    cfg = config.Config("127.0.0.1", 4747, roster_path, tmp_path, [], [], [tmp_path],
+                        120, 100, True, True, tmp_path / "config.toml")
+    [agent] = roster.load(cfg)
+    assert "read_only" not in agent
 
 
 def test_bindings_sticky_workspace_scoped_and_reassignment(tmp_path):
@@ -86,4 +100,52 @@ def test_inactive_binding_can_be_reclaimed(tmp_path):
     db.assign("workspace", "old-runtime", ["01"])
     assert db.assign("workspace", "new-runtime", ["01"], active_runtime_ids=set()) == "01"
     assert db.assign("workspace", "new-runtime", ["01"]) == "01"
+    db.close()
+
+
+def test_manual_rebind_swaps_stale_slot_and_protects_active_holder(tmp_path):
+    db = bindings.Bindings(tmp_path / "bindings.sqlite")
+    current = db.assign("workspace", "top-level", ["01", "02"])
+    worker_character = db.assign("workspace", "old-worker", ["01", "02"])
+    # Neither top-level lease is displaced by explicit cleanup. A worker lease is movable.
+    assert db.rebind(
+        "workspace", "top-level", worker_character, active_runtime_ids={"top-level"},
+        fallback_agent_id=current,
+    ) == ("old-worker", current)
+    assert db.assign("workspace", "old-worker", ["01", "02"]) == current
+    active_character = db.assign("workspace", "other-top", ["01", "02"])
+    # The third assignment may overflow, so reserve a valid roster character explicitly.
+    active_character = "01" if current != "01" and worker_character != "01" else "02"
+    db.rebind("workspace", "other-top", active_character, active_runtime_ids={"other-top"},
+              fallback_agent_id="overflow-1")
+    with pytest.raises(ValueError, match="active runtime"):
+        db.rebind("workspace", "old-worker", active_character, active_runtime_ids={"other-top", "old-worker"})
+    db.close()
+
+
+def test_manual_rebind_can_take_over_absent_or_stale_lease_without_cross_project_effect(tmp_path):
+    path = tmp_path / "bindings.sqlite"
+    db = bindings.Bindings(path)
+    db.assign("one", "selected", ["01", "02"])
+    db.assign("one", "absent", ["01", "02"])
+    db.assign("two", "unrelated", ["01", "02"])
+    db.rebind("one", "selected", "02", active_runtime_ids={"selected"}, fallback_agent_id="01")
+    db.close()
+    reopened = bindings.Bindings(path)
+    assert reopened.assign("one", "selected", ["01", "02"]) == "02"
+    assert reopened.assign("one", "absent", ["01", "02"]) == "01"
+    assert reopened.assign("two", "unrelated", ["01", "02"]) in {"01", "02"}
+    reopened.close()
+
+
+def test_manual_character_is_protected_during_startup_and_title_refresh(tmp_path):
+    path = tmp_path / "leases.sqlite"
+    db = bindings.Bindings(path)
+    db.rebind("one", "worker", "03")
+    db.close()
+    db = bindings.Bindings(path)
+    assert db.assign("one", "thread", ["01", "03"], set(), "03") == "01"
+    with pytest.raises(ValueError, match="manual"):
+        db.rebind("one", "thread", "03", active_runtime_ids=set(), automatic=True)
+    assert db.assign("one", "worker", ["01", "03"]) == "03"
     db.close()

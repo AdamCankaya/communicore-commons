@@ -22,7 +22,6 @@ test("dashboard landmarks and keyboard-accessible inspector", async ({
           personality: "Thoughtful",
           background: "A careful observer.",
           role_tags: ["Observer"],
-          read_only: true,
         },
       ],
     }),
@@ -43,7 +42,7 @@ test("dashboard landmarks and keyboard-accessible inspector", async ({
   await page.goto("/");
   await expect(page.getByRole("main")).toBeVisible();
   await expect(
-    page.getByRole("navigation", { name: "Filter characters" }),
+    page.getByRole("navigation", { name: "Project and agent controls" }),
   ).toBeVisible();
   const audit = await new AxeBuilder({ page }).analyze();
   expect(audit.violations).toEqual([]);

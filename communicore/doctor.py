@@ -6,7 +6,7 @@ from .config import Config
 def check(config: Config) -> list[str]:
     warnings: list[str] = []
     if any(not path.is_dir() for path in config.workspaces):
-        warnings.append("A selected project root is unavailable")
+        warnings.append("A selected project folder is unavailable")
     if not config.roster.is_file():
         warnings.append("Roster file is missing or unreadable")
     if not config.avatars.is_dir():

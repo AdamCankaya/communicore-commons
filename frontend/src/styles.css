@@ -241,19 +241,6 @@ main { width: min(1440px, 100%); margin: 0 auto; padding: 0 clamp(22px, 5vw, 70p
   gap: 12px;
   padding: 16px 0 10px;
 }
-.filter-group { display: flex; flex-wrap: wrap; gap: 5px }
-.filter-group button {
-  padding: 9px 12px;
-  border: 1px solid transparent;
-  border-radius: 3px 11px;
-  background: transparent;
-  color: #e7ddc8;
-  cursor: pointer;
-  font-size: 13px;
-}
-.filter-group button:hover { border-color: #667aa0 }
-.filter-group button[aria-pressed="true"] { border-color: #e5cc91; background: #f1d99d; color: #14224a }
-.filter-count { margin-left: 4px; font: 11px var(--mono); opacity: .85 }
 .workspace-select {
   display: flex;
   align-items: center;
@@ -273,8 +260,6 @@ main { width: min(1440px, 100%); margin: 0 auto; padding: 0 clamp(22px, 5vw, 70p
   font-size: 13px;
 }
 .workspace-select option, .assign-row option { background: #172952; color: #fff1ce }
-.grid-label { color: #e1d6ba; font: 11px var(--mono); letter-spacing: .12em }
-.grid-label span { padding: 0 7px; color: #ffbb66 }
 .roster {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(min(100%, 248px), 1fr));
@@ -488,6 +473,10 @@ main { width: min(1440px, 100%); margin: 0 auto; padding: 0 clamp(22px, 5vw, 70p
 .assign-row { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; margin-top: 11px }
 .assign-row select { width: min(100%, 265px); max-width: 100% }
 .assignment-note { flex: 1 1 155px; color: #e0d7c4; font-size: 12px; line-height: 1.5 }
+.agent-identity { display: block; margin: 4px 0 8px; color: #ffe3a1; font: 13px/1.4 var(--mono); overflow-wrap: anywhere }
+.binding-error { margin: 10px 0 0; padding: 10px 12px; border-left: 3px solid #ff9b8a; color: #ffe0d9; background: #632d3a; font-size: 13px; line-height: 1.5 }
+.project-collapse { padding: 8px 12px; border: 1px solid #9b8b69; border-radius: 4px 10px; background: #182d53; color: #fff0cf; font: 11px var(--mono); cursor: pointer }
+.project-collapse:hover, .project-collapse:focus-visible { border-color: #ffe3a1; background: #24416d }
 .recent { padding-bottom: 26px }
 .recent-heading { display: flex; justify-content: space-between; gap: 10px; color: #e1d5b9; font: 11px var(--mono); letter-spacing: .08em }
 .event-row { display: grid; grid-template-columns: 10px 67px minmax(0, 1fr); align-items: baseline; gap: 8px; padding: 12px 0; border-bottom: 1px solid #3e4d70 }
@@ -515,8 +504,7 @@ main { width: min(1440px, 100%); margin: 0 auto; padding: 0 clamp(22px, 5vw, 70p
   .summary-number { font-size: 27px }
   .summary-label { font-size: 9px }
   .filters { justify-content: flex-start; padding: 19px 0 12px }
-  .grid-label { margin-left: auto }
-  .workspace-select { order: 3; width: 100%; justify-content: space-between }
+  .workspace-select { width: 100%; justify-content: space-between }
   .workspace-select select { width: min(65vw, 310px); min-width: 0; max-width: 70% }
   .roster { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px }
   .card-open { padding: 14px 11px 12px }
@@ -534,8 +522,6 @@ main { width: min(1440px, 100%); margin: 0 auto; padding: 0 clamp(22px, 5vw, 70p
   .intro { gap: 10px }
   .summary { margin-left: 0; padding-left: 8px }
   .summary-label { font-size: 8px }
-  .filter-group button { padding: 8px }
-  .grid-label { width: 100%; margin-left: 0 }
 }
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { scroll-behavior: auto !important; animation-duration: .01ms !important; animation-iteration-count: 1 !important; transition-duration: .01ms !important }

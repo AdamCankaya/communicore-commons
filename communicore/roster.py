@@ -17,6 +17,12 @@ def load(config: Config) -> list[dict]:
     except ImportError as exc:
         raise RuntimeError("jsonschema is required to validate the roster") from exc
     schema = json.loads(schema_path.read_text(encoding="utf-8"))
+    # Older custom rosters may contain a persona-level permission claim.
+    # Permissions belong to live agent telemetry, so discard the obsolete field.
+    if isinstance(data, list):
+        for item in data:
+            if isinstance(item, dict):
+                item.pop("read_only", None)
     try:
         jsonschema.Draft202012Validator(schema).validate(data)
     except jsonschema.ValidationError as exc:
@@ -41,8 +47,6 @@ def load(config: Config) -> list[dict]:
         for field in ("match_roles", "match_nicknames", "match_thread_titles"):
             if field in item and (not isinstance(item[field], list) or any(not isinstance(value, str) or not value.strip() for value in item[field])):
                 raise ValueError(f"{field} for {agent_id} must be an array of non-empty strings")
-        if "read_only" in item and not isinstance(item["read_only"], bool):
-            raise ValueError(f"read_only for {agent_id} must be boolean")
         _, _, version = avatars.read(config, item)
         item["avatar_version"] = version
     return data

@@ -47,7 +47,7 @@ def main():
         if demo:
             print(f"Demo Mode - simulated activity with {len(people)} characters. Press Ctrl+C to stop.")
         else:
-            print(f"Live Mode - validated {len(people)} characters and {len(settings.workspaces)} project root(s).")
+            print(f"Live Mode - validated {len(people)} characters and {len(settings.workspaces)} project(s).")
         if not demo:
             for warning in doctor.check(settings):
                 print("Warning:", warning)

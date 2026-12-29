@@ -12,6 +12,13 @@ class Bindings:
         self._db.execute("""CREATE TABLE IF NOT EXISTS bindings (
             workspace_hash TEXT NOT NULL, runtime_id TEXT NOT NULL, agent_id TEXT NOT NULL,
             PRIMARY KEY (workspace_hash, runtime_id), UNIQUE (workspace_hash, agent_id))""")
+        # Older databases recorded no origin. Preserve the schema of their lease rows.
+        self._db.execute("""CREATE TABLE IF NOT EXISTS manual_bindings (
+            workspace_hash TEXT NOT NULL, runtime_id TEXT NOT NULL,
+            PRIMARY KEY (workspace_hash, runtime_id))""")
+        self._db.execute("""CREATE TRIGGER IF NOT EXISTS forget_manual_binding AFTER DELETE ON bindings
+            BEGIN DELETE FROM manual_bindings WHERE workspace_hash=OLD.workspace_hash
+                AND runtime_id=OLD.runtime_id; END""")
         self._lock = threading.RLock()
 
     @staticmethod
@@ -39,6 +46,11 @@ class Bindings:
                 selected = preferred_agent_id
                 self._db.execute("INSERT INTO bindings VALUES (?, ?, ?)", (wh, runtime_id, selected))
                 return selected
+            if active_runtime_ids is not None:
+                # A saved user selection may belong to a session we have not read yet.
+                active_runtime_ids = active_runtime_ids.union(r[0] for r in self._db.execute(
+                    "SELECT runtime_id FROM manual_bindings WHERE workspace_hash=?", (wh,)
+                ))
             if preferred_agent_id in ids and active_runtime_ids is not None:
                 # A nickname or role match may reclaim only an inactive lease.
                 holder = self._db.execute(
@@ -83,14 +95,49 @@ class Bindings:
             self._db.execute("INSERT INTO bindings VALUES (?, ?, ?)", (wh, runtime_id, selected))
             return selected
 
-    def rebind(self, workspace: str, runtime_id: str, agent_id: str) -> None:
+    def rebind(
+        self, workspace: str, runtime_id: str, agent_id: str,
+        *, active_runtime_ids: set[str] | None = None, fallback_agent_id: str | None = None,
+        automatic: bool = False,
+    ) -> tuple[str, str] | None:
+        """Reassign a lease, swapping a stale holder onto the old character when possible."""
         wh = self._workspace(workspace)
         with self._lock, self._db:
             self._db.execute("BEGIN IMMEDIATE")
-            occupied = self._db.execute("SELECT runtime_id FROM bindings WHERE workspace_hash=? AND agent_id=?", (wh, agent_id)).fetchone()
-            if occupied and occupied[0] != runtime_id:
+            current = self._db.execute(
+                "SELECT agent_id FROM bindings WHERE workspace_hash=? AND runtime_id=?", (wh, runtime_id)
+            ).fetchone()
+            occupied = self._db.execute(
+                "SELECT runtime_id FROM bindings WHERE workspace_hash=? AND agent_id=?", (wh, agent_id)
+            ).fetchone()
+            displaced = occupied[0] if occupied and occupied[0] != runtime_id else None
+            if automatic and self._db.execute(
+                "SELECT 1 FROM manual_bindings WHERE workspace_hash=? AND runtime_id IN (?, ?)",
+                (wh, runtime_id, displaced),
+            ).fetchone():
+                raise ValueError("manual character assignment takes priority")
+            if displaced and active_runtime_ids is None:
                 raise ValueError("agent is already assigned to another runtime in this workspace")
-            self._db.execute("INSERT INTO bindings VALUES (?, ?, ?) ON CONFLICT(workspace_hash,runtime_id) DO UPDATE SET agent_id=excluded.agent_id", (wh, runtime_id, agent_id))
+            if displaced and active_runtime_ids is not None and displaced in active_runtime_ids:
+                raise ValueError("agent is already assigned to an active runtime in this workspace")
+            old_agent_id = current[0] if current else fallback_agent_id
+            if displaced:
+                self._db.execute(
+                    "DELETE FROM bindings WHERE workspace_hash=? AND runtime_id=?", (wh, displaced)
+                )
+            self._db.execute(
+                "INSERT INTO bindings VALUES (?, ?, ?) ON CONFLICT(workspace_hash,runtime_id) "
+                "DO UPDATE SET agent_id=excluded.agent_id", (wh, runtime_id, agent_id)
+            )
+            if not automatic:
+                self._db.execute("INSERT OR IGNORE INTO manual_bindings VALUES (?, ?)", (wh, runtime_id))
+            if displaced and old_agent_id and old_agent_id != agent_id:
+                self._db.execute(
+                    "INSERT INTO bindings VALUES (?, ?, ?) ON CONFLICT(workspace_hash,runtime_id) "
+                    "DO UPDATE SET agent_id=excluded.agent_id", (wh, displaced, old_agent_id)
+                )
+                return displaced, old_agent_id
+            return (displaced, "") if displaced else None
 
     def close(self) -> None:
         self._db.close()

@@ -9,9 +9,12 @@ export interface Persona {
   personality: string;
   background: string;
   role_tags: string[];
-  read_only?: boolean;
 }
 export interface Live {
+  is_subagent?: boolean;
+  thread_title?: string | null;
+  ide_open?: boolean | null;
+  read_only?: boolean | null;
   agent_id: string;
   runtime_id: string;
   workspace: string;

@@ -15,8 +15,7 @@
       "role_tags": {"type": "array", "items": {"type": "string"}},
       "match_thread_titles": {"type": "array", "items": {"type": "string", "minLength": 1}},
       "match_roles": {"type": "array", "items": {"type": "string", "minLength": 1}},
-      "match_nicknames": {"type": "array", "items": {"type": "string", "minLength": 1}},
-      "read_only": {"type": "boolean"}
+      "match_nicknames": {"type": "array", "items": {"type": "string", "minLength": 1}}
     },
     "additionalProperties": false
   }

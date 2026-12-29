@@ -131,6 +131,66 @@ def test_roster_change_reassigns_removed_character_without_publishing_local_path
     bindings.close()
 
 
+def test_subagents_yield_character_slots_and_top_level_sessions_keep_them(tmp_path):
+    root = tmp_path / "project"
+    root.mkdir()
+    engine, bindings = make_engine(tmp_path, [root])
+    top = engine.ingest({
+        "runtime_id": "parent", "workspace": str(root), "status": "thinking",
+    })
+    worker = engine.ingest({
+        "runtime_id": "worker", "workspace": str(root), "status": "thinking",
+        "source": {"subagent": "worker metadata"},
+    })
+    assert top["is_subagent"] is False
+    assert worker["is_subagent"] is True
+    assert top["agent_id"] != worker["agent_id"]
+
+    # A new top-level agent can take a worker's slot but cannot evict a top-level lease.
+    new_top = engine.ingest({
+        "runtime_id": "second-parent", "workspace": str(root), "status": "thinking",
+        "preferred_agent_id": worker["agent_id"],
+    })
+    assert new_top["is_subagent"] is False
+    assert new_top["agent_id"] != top["agent_id"]
+    assert next(row for row in engine.snapshot() if row["runtime_id"] == "parent")["agent_id"] == top["agent_id"]
+    bindings.close()
+
+
+def test_manual_rebind_swaps_worker_and_updates_both_snapshot_rows(tmp_path):
+    root = tmp_path / "project"
+    root.mkdir()
+    engine, bindings = make_engine(tmp_path, [root])
+    parent = engine.ingest({"runtime_id": "parent", "workspace": str(root), "status": "thinking"})
+    worker = engine.ingest({
+        "runtime_id": "worker", "workspace": str(root), "status": "tool",
+        "parent_thread_id": "parent",
+    })
+    emitted = []
+    engine.publish = emitted.append
+    changed = engine.rebind(parent["workspace"], "parent", worker["agent_id"])
+    states = {row["runtime_id"]: row for row in engine.snapshot()}
+    assert changed["agent_id"] == worker["agent_id"]
+    assert states["worker"]["agent_id"] == parent["agent_id"]
+    assert [event["runtime_id"] for event in emitted] == ["parent", "worker"]
+    bindings.close()
+
+
+def test_manual_rebind_rejects_nonstale_top_level_holder(tmp_path):
+    root = tmp_path / "project"
+    root.mkdir()
+    engine, bindings = make_engine(tmp_path, [root])
+    first = engine.ingest({"runtime_id": "parent-a", "workspace": str(root), "status": "thinking"})
+    second = engine.ingest({"runtime_id": "parent-b", "workspace": str(root), "status": "thinking"})
+    try:
+        engine.rebind(first["workspace"], "parent-a", second["agent_id"])
+    except ValueError as error:
+        assert "active runtime" in str(error)
+    else:
+        raise AssertionError("manual assignment displaced an active top-level runtime")
+    bindings.close()
+
+
 def test_thread_title_matches_only_latest_opted_in_title_and_stays_private(tmp_path):
     root = tmp_path / "project"
     root.mkdir()

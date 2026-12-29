@@ -4,6 +4,16 @@ Proposed releases following 0.2-alpha. These milestones describe planned behavio
 
 Someone trying CommuniCore should be able to see a working demo in one click after launch. Someone connecting real agents should be able to select projects, accept suggested characters and enter the dashboard without finding log folders or editing configuration files.
 
+## 0.3-alpha-SNAPSHOT — Project terminology and agent visibility
+
+- Use **Project** in user-facing labels, prompts and documentation. Preserve `paths.workspaces`, `[workspace_rosters]`, API fields and existing database identity internally so existing configs keep working.
+- Remove Threads, Workers, Active, Read only and Stale filter buttons from the everyday dashboard. Show one card per included conversation, including idle status. Keep background workers and historical events available in **All activity**.
+- Add a **Project** selector with **All projects**, and a **Manage Agents** control with **IDE conversations**, **Selected agents** and **All activity**.
+- Use an IDE open-conversation list when a supported adapter can provide it. Otherwise fall back to detected top-level conversations from the selected Codex session source. Never assume the user runs IntelliJ.
+- Store Selected agents choices locally per project and restore them on restart. Do not treat historical logs as proof that a conversation is currently open.
+
+**Acceptance** — A Codex-only user can monitor conversations without IntelliJ. IDE conversations follows a verified open list or clearly reports the session-log fallback. Selected agents survives restart independently per project. All activity includes workers. Internal workspace config keys remain readable.
+
 ## 0.3 — Demo Mode and reliable startup
 
 - Use **Demo Mode** and **Live Mode** throughout the dashboard, help, terminal output, tooltips and documentation. Prefer `communicore demo --open`. Keep `replay` as a CLI alias and preserve compatibility with clients reading the replay flag.
@@ -29,9 +39,9 @@ Show detection status below the three cards and provide **Advanced Settings** fo
 ### Startup behavior
 
 - Check **Remember my choice for next time** by default. When unchecked, show Welcome on the next ordinary launch while retaining saved projects, roster choices and bindings.
-- Provide a permanent **Home** button that opens Welcome without resetting preferences. Under **Settings → Startup**, offer Welcome, Live Mode or Demo Mode and toggles for automatic discovery, restoring the previous workspace and restoring assignments.
+- Provide a permanent **Home** button that opens Welcome without resetting preferences. Under **Settings → Startup**, offer Welcome, Live Mode or Demo Mode and toggles for automatic discovery, restoring the previous project and restoring assignments.
 - Preserve valid pre-upgrade installations and their live startup behavior. Explicit CLI mode choices apply to that launch only. Keep incomplete setup resumable. Offer repair for invalid configuration without overwriting it.
-- On returning live launches, load preferences, check connections, restore the selected workspace and assignments, then show the dashboard. If a source is unavailable, show the live dashboard with a recovery action. Distinguish no connected projects, no recent events and a disconnected source.
+- On returning live launches, load preferences, check connections, restore the selected project and assignments, then show the dashboard. If a source is unavailable, show the live dashboard with a recovery action. Distinguish no connected projects, no recent events and a disconnected source.
 
 Proposed local `config.toml` defaults for a new installation. Record a remembered destination only after the user chooses it. An unchecked remember option takes precedence over the saved destination.
 
@@ -41,7 +51,7 @@ onboarding_complete = false
 startup_mode = "welcome"
 remember_choice = true
 auto_discover = true
-restore_workspace = true
+restore_project = true
 restore_assignments = true
 
 [discovery]

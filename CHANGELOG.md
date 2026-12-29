@@ -2,12 +2,12 @@
 
 ## 0.3-alpha-SNAPSHOT (unreleased)
 
-In progress
-
-- Renamed Replay to Demo Mode and added a simulated activity banner visible throughout the demo.
-- Use fictional projects for demos and keep simulated activity separate from live workspaces.
-- Improve startup checks and recover from interrupted dependency downloads.
-- Added an illustrated setup guide and a release archive with a prebuilt dashboard.
+- Replaced status filters with a Project selector and Manage Agents. Choose IDE conversations, selected agents or all activity for each project.
+- Displayed conversation names below characters, separated background workers and labeled inactive agents as idle.
+- Added automatic character matching by title, manual reassignment and collapsible project settings.
+- Made the Read Only badge depend on reported permissions.
+- Renamed Replay to Demo Mode and isolated fictional activity from live projects.
+- Added installation retries, a prebuilt dashboard archive and an illustrated setup guide.
 
 ## 0.2-alpha (2026-12-28)
 

@@ -15,18 +15,20 @@ The default origin is http://127.0.0.1:4747. Use the configured host and port ex
 | GET /api/roster/active | Current roster key in `active` and allowed keys in `choices`. Includes `custom` when started with custom files |
 | PUT /api/roster/active | Send `{"roster":"pavilion"}`, `{"roster":"classic"}` , `{"roster":"basil"}` or an available custom key. Returns the validated roster, then clients receive roster, workspaces and snapshot events. Changes affect inherited defaults in all tabs until restart. Unknown keys return 422 and leave the active roster unchanged |
 | PUT /api/roster/reload | Returns the new persona array or 422 with the previous roster retained |
-| GET /api/agents | Array of latest states with history arrays |
+| GET /api/agents | Array of latest states with history arrays and is_subagent indicating background workers |
 | GET /api/events | Server-sent events, UTF-8 |
 | POST /api/ingest | Authenticated normalized event, returns a sanitized state |
-| POST /api/bindings/{runtime_id} | JSON body with workspace and agent_id, returns updated state. Use the exact public workspace label from the stream |
+| POST /api/bindings/{runtime_id} | JSON body with workspace and agent_id, returns updated state. Use the exact public project label from the stream |
 | GET /media/{agent_id} | Image bytes with ETag. If-None-Match can return 304 |
 | GET /sample_events.jsonl | Synthetic fixture for browser playback |
 
-In Demo Mode, workspace additions accept fictional display names only, live ingestion is disabled and edits stay in memory. The dashboard hides real project controls during the demo.
+In Demo Mode, project additions accept fictional display names only, live ingestion is disabled and edits stay in memory. The dashboard hides real project controls during the demo.
 
 ## Hook adapter
 
-Send an absolute project directory, stable runtime identifier and one of `idle`, `thinking`, `tool`, `done`, `error`, `stale`. Optional fields are current_task, tool_name, turn_count and ISO 8601 ts. Supply the current cumulative count and brief summary on each update. Send a heartbeat before the configured deadline during long operations. Use the subagent ID for a worker and thread ID for a parent. Do not send raw messages, command arguments, patches or tool output.
+Projects retain the wire field `workspace` for compatibility. An IDE adapter can add `thread_title` (a short display name), `is_subagent` (boolean) and `ide_open` (boolean). Report true on open and false on close. Omit `ide_open` when the integration has no tab information. The last explicit report applies to the conversation for the session. A title alone does not indicate an open tab. Titles are redacted and truncated before display. Avoid including private text in conversation names.
+
+Send an absolute project directory, stable runtime identifier and one of `idle`, `thinking`, `tool`, `done`, `error`, `stale`. Optional fields are current_task, tool_name, turn_count and ISO 8601 ts. Include the boolean `read_only` on each event only when the agent's sandbox mode is known. Omitting it clears the previous report. Responses use null for unknown permissions. Supply the current cumulative count and brief summary on each update. Send a heartbeat before the configured deadline during long operations. Use the subagent ID for a worker and thread ID for a parent. Do not send raw messages, command arguments, patches or tool output.
 
 ```json
 {"workspace":"C:/Projects/Atlas","runtime_id":"thread-17","status":"tool","current_task":"Checking the import graph","tool_name":"project_search","turn_count":4,"ts":"2026-12-28T15:20:00Z"}
@@ -40,7 +42,7 @@ $body = @{ workspace='C:/Projects/Atlas'; runtime_id='thread-17'; status='thinki
 Invoke-RestMethod -Method Post -Uri http://127.0.0.1:4747/api/ingest -Headers @{ Authorization="Bearer $token" } -ContentType application/json -Body $body
 ```
 
-An invalid credential returns 401. Invalid origins or missing browser mutation headers return 403. Malformed JSON returns 400, oversize requests 413, invalid fields or unselected workspaces 422 and occupied reassignments 409.
+An invalid credential returns 401. Invalid origins or missing browser mutation headers return 403. Malformed JSON returns 400, oversize requests 413, invalid fields or unselected workspaces 422 and conflicting reassignments 409.
 
 ## Event stream
 

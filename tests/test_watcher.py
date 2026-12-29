@@ -75,3 +75,98 @@ def test_large_rollout_metadata_and_cross_project_rotation(tmp_path, reader):
     assert reader.poll() == 0
     path.write_text(row(type="session_meta", payload=dict(id="other", cwd=str(tmp_path))) + prompt)
     assert reader.poll() == 0
+
+
+def test_named_thread_recovers_sprout_from_worker_and_respects_manual_mapping(reader, tmp_path):
+    sessions = tmp_path / "sessions"
+    sessions.mkdir()
+    project = tmp_path / "project"
+    index = tmp_path / "session_index.jsonl"
+    index.write_text(row(id="sprout-thread", thread_name="Other title"))
+    roster = [{"id": "01", "name": "Skipper"}, {"id": "02", "name": "Nova"},
+              {"id": "03", "name": "Sprout"}]
+    reader.configure_projects({project: ["01", "02", "03"]}, {project: roster})
+    paths = []
+    for n, runtime in enumerate(["second", "sprout-thread", "worker", "audit"]):
+        source = ["vscode", "vscode", {"subagent": {"thread_spawn": {}}}, {"subagent": "review"}][n]
+        path = sessions / f"rollout-{runtime}.jsonl"
+        path.write_text(row(type="session_meta", payload=dict(id=runtime, cwd=str(project), source=source))
+                        + row(type="event_msg", payload=dict(type="user_message", message="Review")))
+        paths.append(path)
+    assert reader.poll(paths) == 4
+    def states():
+        return {item["runtime_id"]: item for item in reader.snapshot()}
+    previous = states()["sprout-thread"]["agent_id"]
+    assert states()["worker"]["agent_id"] == "03"
+    assert {key for key, item in states().items() if not item["is_subagent"]} == {"second", "sprout-thread"}
+    with index.open("a") as stream:
+        stream.write(row(id="sprout-thread", thread_name="Sprout"))
+    reader.poll(paths)
+    assert states()["sprout-thread"]["agent_id"] == "03"
+    assert states()["worker"]["agent_id"] == previous
+    assert len({s["agent_id"] for s in reader.snapshot()}) == 4
+    assert states()["sprout-thread"]["thread_title"] == "Sprout"
+    assert "thread_title" not in states()["worker"]
+    reader.rebind(states()["sprout-thread"]["workspace"], "sprout-thread", previous)
+    reader.poll(paths)
+    assert states()["sprout-thread"]["agent_id"] == previous
+
+
+def test_turn_permissions_change_without_fabricating_activity(reader, tmp_path):
+    updates = []
+    reader.publish = updates.append
+    path = tmp_path / "rollout-turns.jsonl"
+
+    def append(kind, **payload):
+        with path.open("a") as out:
+            out.write(row(type=kind, payload=payload))
+        reader.poll()
+
+    append("session_meta", id="agent", cwd=str(tmp_path / "project"), agent_nickname="Sprout")
+    append("event_msg", type="task_started", turn_id="a")
+    assert updates[-1]["read_only"] is None
+    append("turn_context", turn_id="a", sandbox_policy={"type": "read-only"},
+           permission_profile={"type": "managed", "file_system": {
+               "type": "restricted", "entries": [{"access": "read", "path": "private-example"}]}})
+    assert updates[-1]["read_only"] is True
+    assert len(reader.snapshot()[0]["history"]) == 1
+    assert "private-example" not in str(updates)
+    append("event_msg", type="user_message", message="Review")
+    assert updates[-1]["read_only"] is True
+    append("event_msg", type="task_started", turn_id="b")
+    assert updates[-1]["read_only"] is None
+    append("turn_context", turn_id="b", sandbox_policy={"type": "workspace-write"})
+    assert updates[-1]["read_only"] is False
+    append("turn_context", turn_id="a", sandbox_policy={"type": "read-only"})
+    assert updates[-1]["read_only"] is False
+    append("turn_context", turn_id="b", sandbox_policy={"type": "read-only"},
+           file_system_sandbox_policy={"entries": [{"access": "write"}]})
+    assert updates[-1]["read_only"] is None
+    append("turn_context", turn_id="b", sandbox_policy={"type": "read-only"})
+    assert reader.snapshot()[0]["read_only"] is True
+    next(iter(reader._states.values()))["_heartbeat"] -= 150
+    reader.reap()
+    assert updates[-1]["read_only"] is None
+    assert reader.snapshot()[0]["read_only"] is None
+
+
+def test_only_observed_rollouts_receive_redacted_titles(reader, tmp_path):
+    sessions = tmp_path / "sessions"
+    sessions.mkdir()
+    index = tmp_path / "session_index.jsonl"
+    index.write_text(row(id="watched", thread_name="Review token=should-not-leak")
+                     + row(id="unrelated", thread_name="Other conversation"))
+    path = sessions / "rollout.jsonl"
+    path.write_text(row(type="session_meta", payload=dict(id="watched", cwd=str(tmp_path / "project")))
+                    + row(type="event_msg", payload=dict(type="user_message", message="Start")))
+    reader.poll()
+    item, = reader.snapshot()
+    assert item["thread_title"].startswith("Review")
+    assert "should-not-leak" not in str(item) and "Other conversation" not in str(item)
+    assert "ide_open" not in item
+    index.write_text(row(id="watched", thread_name="Updated name"))
+    reader.poll()
+    assert reader.snapshot()[0]["thread_title"] == "Updated name"
+    index.unlink()
+    reader.poll()
+    assert reader.snapshot()[0]["thread_title"] is None

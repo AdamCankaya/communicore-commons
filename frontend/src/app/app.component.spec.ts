@@ -26,7 +26,6 @@ describe("Commons dashboard", () => {
       personality: "Thoughtful",
       background: "A careful observer.",
       role_tags: ["Observer"],
-      read_only: true,
     },
   ];
   beforeEach(() =>
@@ -55,6 +54,49 @@ describe("Commons dashboard", () => {
       ],
     }),
   );
+  it("shows two IntelliJ conversations separately from seven workers and unused portraits", () => {
+    const fixture = TestBed.createComponent(AppComponent);
+    fixture.detectChanges();
+    const app = fixture.componentInstance;
+    const personas = Array.from({length: 8}, (_, i) => ({
+      ...people[0], id: String(i+1), name: i === 2 ? "Sprout" : "Character " + (i+1),
+    }));
+    app.workspacePayload.set({
+      replay: false, choices: ["pavilion"], default_roster: "pavilion",
+      projects: [{id: "project", label: "project", roster: "pavilion", inherits: true,
+        active: 2, available: true, personas}],
+    });
+    fixture.detectChanges();
+    const cards = () => fixture.nativeElement.querySelectorAll(".card").length;
+    expect(cards()).toBe(0);
+    const toggle = fixture.nativeElement.querySelector('[aria-controls="project-settings"]');
+    expect(toggle.getAttribute("aria-expanded")).toBe("true");
+    expect(fixture.nativeElement.querySelector(".project-add")).toBeTruthy();
+    toggle.click();
+    fixture.detectChanges();
+    expect(toggle.getAttribute("aria-expanded")).toBe("false");
+    expect(fixture.nativeElement.querySelector("#project-settings").hidden).toBe(true);
+    toggle.click();
+    fixture.detectChanges();
+    expect(fixture.nativeElement.querySelector(".project-add")).toBeTruthy();
+    app.store.replaceLive(Array.from({length: 9}, (_, i) => ({
+      agent_id: i === 8 ? "overflow-1" : String(i+1),
+      runtime_id: "thread-" + i, workspace: "project", is_subagent: i !== 0 && i !== 2,
+      status: i === 0 || i === 7 ? "thinking" : "stale", current_task: "", ts: "", turn_count: 1,
+    })));
+    fixture.detectChanges();
+    expect(cards()).toBe(2);
+    expect(app.rows()).toHaveLength(2);
+    expect(fixture.nativeElement.textContent).toContain("Sprout");
+    expect(fixture.nativeElement.querySelector("cc-agent-visibility")).toBeTruthy();
+    expect(fixture.nativeElement.querySelector(".filter-group")).toBeNull();
+    expect(fixture.nativeElement.querySelector(".roster").textContent).not.toContain("stale");
+    app.store.replaceLive(Object.values(app.store.live()).filter(a => a.agent_id !== "4"));
+    const available = app.alternatives(personas[1], "project").map(p => p.id);
+    expect(available).toContain("4");
+    expect(available).not.toContain("1");
+    expect(available).not.toContain("3");
+  });
   it("offers both built-in rosters and announces a session change", () => {
     const fixture = TestBed.createComponent(AppComponent);
     fixture.detectChanges();
@@ -71,28 +113,29 @@ describe("Commons dashboard", () => {
     expect(fixture.nativeElement.querySelector("main")).toBeTruthy();
     expect(
       fixture.nativeElement.querySelector(
-        'nav[aria-label="Filter characters"]',
+        'nav[aria-label="Project and agent controls"]',
       ),
     ).toBeTruthy();
     expect(fixture.nativeElement.querySelectorAll(".card").length).toBe(2);
     expect(
-      fixture.nativeElement.querySelector('[aria-pressed="true"]'),
+      fixture.nativeElement.querySelector('select[aria-label="Filter by project"]'),
     ).toBeTruthy();
   });
-  it("filters read-only characters and opens and dismisses the inspector with Escape", () => {
+  it("opens and dismisses the inspector with Escape", () => {
     const fixture = TestBed.createComponent(AppComponent);
     fixture.detectChanges();
     const store = TestBed.inject(AgentStoreService);
     store.setRoster(people);
-    fixture.detectChanges();
-    const filters = fixture.nativeElement.querySelectorAll(
-      ".filter-group button",
-    );
-    filters[2].click();
-    fixture.detectChanges();
-    expect(fixture.nativeElement.querySelectorAll(".card").length).toBe(1);
-    expect(fixture.nativeElement.textContent).toContain("Sol");
-    filters[0].click();
+    store.merge({
+      agent_id: "02",
+      runtime_id: "thread-sol",
+      workspace: "project",
+      status: "thinking",
+      current_task: "Review",
+      turn_count: 1,
+      ts: "2026-01-01T00:00:00Z",
+      read_only: true,
+    });
     fixture.detectChanges();
     fixture.nativeElement.querySelector(".card-open").click();
     fixture.detectChanges();
@@ -100,6 +143,64 @@ describe("Commons dashboard", () => {
     document.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape" }));
     fixture.detectChanges();
     expect(fixture.nativeElement.querySelector('[role="dialog"]')).toBeNull();
+  });
+  it("shows read-only status only from live agent permission telemetry", () => {
+    const fixture = TestBed.createComponent(AppComponent);
+    fixture.detectChanges();
+    const store = TestBed.inject(AgentStoreService);
+    store.setRoster(people);
+    store.merge({
+      agent_id: "01",
+      runtime_id: "writer",
+      workspace: "project",
+      status: "thinking",
+      current_task: "Implement",
+      turn_count: 1,
+      ts: "2026-01-01T00:00:00Z",
+      read_only: false,
+    });
+    store.merge({
+      agent_id: "02",
+      runtime_id: "restricted",
+      workspace: "project",
+      status: "thinking",
+      current_task: "Inspect",
+      turn_count: 1,
+      ts: "2026-01-01T00:00:00Z",
+      read_only: true,
+    });
+    fixture.detectChanges();
+    const cards = fixture.nativeElement.querySelectorAll(".card");
+    expect(cards[0].textContent).toContain("Guide");
+    expect(cards[0].textContent).not.toContain("READ ONLY");
+    expect(cards[1].textContent).toContain("READ ONLY");
+
+    store.merge({
+      agent_id: "02",
+      runtime_id: "restricted",
+      workspace: "project",
+      status: "thinking",
+      current_task: "Inspect",
+      turn_count: 1,
+      ts: "2026-01-01T00:00:01Z",
+      read_only: false,
+    });
+    fixture.detectChanges();
+    expect(cards[1].textContent).toContain("Observer");
+    expect(cards[1].textContent).not.toContain("READ ONLY");
+
+    store.merge({
+      agent_id: "02",
+      runtime_id: "restricted",
+      workspace: "project",
+      status: "thinking",
+      current_task: "Inspect",
+      turn_count: 1,
+      ts: "2026-01-01T00:00:02Z",
+    });
+    fixture.detectChanges();
+    expect(cards[1].textContent).not.toContain("READ ONLY");
+    expect(store.live()["project:restricted"].read_only).toBeNull();
   });
 });
 
@@ -113,7 +214,6 @@ describe("AgentStoreService", () => {
       personality: "",
       background: "",
       role_tags: [],
-      read_only: true,
     };
     store.setRoster([p]);
     store.merge({
@@ -135,7 +235,7 @@ describe("AgentStoreService", () => {
       ts: "2026-01-01T00:00:00Z",
     });
     expect(store.activeAgents().length).toBe(1);
-    expect(store.readOnlyAgents().length).toBe(1);
+    expect(store.readOnlyAgents().length).toBe(0);
     expect(store.byStatus()["tool"].length).toBe(1);
     expect(store.live()["project:thread"].current_task).toBe("Review");
     expect(store.agents().length).toBe(2);

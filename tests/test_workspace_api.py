@@ -86,7 +86,7 @@ def test_bundled_named_threads_and_private_rules(tmp_path):
         assert [p["name"] for p in project["personas"]] == [
             "Atlas", "Ada", "Max", "Sentinel", "Sage", "Athena", "Clara", "Iris"
         ]
-        assert project["personas"][-1]["read_only"]
+        assert all("read_only" not in persona for persona in project["personas"])
         assert "match_thread_titles" not in str(project)
         token = (tmp_path / ".ingest-token").read_text()
         for p in reversed(project["personas"]):

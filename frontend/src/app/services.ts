@@ -113,7 +113,7 @@ export class AgentStoreService {
     ),
   );
   readonly readOnlyAgents = computed(() =>
-    this.agents().filter((a) => a.persona.read_only),
+    this.agents().filter((a) => a.live?.read_only === true),
   );
   readonly byStatus = computed(() => {
     const result: Record<string, ReturnType<AgentStoreService["agents"]>> = {};
@@ -129,7 +129,10 @@ export class AgentStoreService {
   replaceLive(items: Live[]): void {
     this.live.set(
       Object.fromEntries(
-        items.map((item) => [`${item.workspace}:${item.runtime_id}`, item]),
+        items.map((item) => [
+          `${item.workspace}:${item.runtime_id}`,
+          { ...item, read_only: item.read_only ?? null },
+        ]),
       ),
     );
   }
@@ -152,7 +155,10 @@ export class AgentStoreService {
           },
         ].slice(-this.historyCap());
       }
-      return { ...current, [key]: { ...old, ...item, history } };
+      return {
+        ...current,
+        [key]: { ...old, ...item, read_only: item.read_only ?? null, history },
+      };
     });
   }
   mergeMany(items: Live[]): void {

@@ -80,7 +80,7 @@ def create_app(config, directory: Path, demo=False):
         profiles = {}
         for key in {default, *assigned.values()}:
             if key not in choices:
-                raise ValueError("Unknown workspace roster")
+                raise ValueError("Unknown project roster")
             encoded = quote(key, safe="")
             members = roster.load(choices[key])
             sheet = avatars.portrait_sprite(choices[key], members)
@@ -143,8 +143,9 @@ def create_app(config, directory: Path, demo=False):
                         paths = await asyncio.to_thread(engine.discover)
                         next_scan = now + 4
                     for start in range(0, len(paths), 32):
-                        engine.poll(paths[start:start + 32])
+                        engine.poll(paths[start:start + 32], refresh_titles=False)
                         await asyncio.sleep(0)
+                    engine.refresh_title_matches()
                 engine.reap()
                 watcher_error = False
             except (OSError, ValueError, UnicodeError):
@@ -363,9 +364,14 @@ def create_app(config, directory: Path, demo=False):
         if not Path(raw["workspace"]).is_absolute() or "\0" in raw["workspace"]:
             raise HTTPException(422)
         event = {k: raw[k] for k in ("workspace", "runtime_id", "status", "current_task",
-                                    "turn_count", "ts", "tool_name", "agent_nickname", "agent_role") if k in raw}
+                                    "turn_count", "ts", "tool_name", "agent_nickname", "agent_role", "thread_title") if k in raw}
         if any(not isinstance(v, str) for k, v in event.items() if k != "turn_count"):
             raise HTTPException(422)
+        for field in ("read_only", "ide_open", "is_subagent"):
+            if field in raw:
+                if not isinstance(raw[field], bool):
+                    raise HTTPException(422)
+                event[field] = raw[field]
         turns = event.get("turn_count", 0)
         if type(turns) is not int or not 0 <= turns <= 2**53 - 1:
             raise HTTPException(422)
@@ -374,7 +380,7 @@ def create_app(config, directory: Path, demo=False):
         except (ValueError, OSError):
             raise HTTPException(422) from None
         if not result:
-            raise HTTPException(422, "Event ignored. Check workspace and event fields.")
+            raise HTTPException(422, "Event ignored. Check the project folder and event fields.")
         return result
 
     @app.post("/api/bindings/{runtime_id}")

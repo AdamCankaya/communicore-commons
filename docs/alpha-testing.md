@@ -8,19 +8,22 @@ Record the platform, versions and outcome for each check.
 - [ ] Confirm both demo and replay show fictional activity. Open two tabs, restart in Live Mode and verify neither tab retains simulated events.
 - [ ] Follow the illustrated README from a fresh download and verify assignment persistence after restarting Live Mode.
 
-## Live IntelliJ and Codex Astra 6.3
+## Live conversations and project visibility
 
-- [ ] Select one disposable project in setup. Start a parent thread and two workers in IntelliJ. Verify distinct runtime IDs, task excerpts, tool names, turn counts and completion status against the IDE.
-- [ ] Open an unselected project in another window. Confirm its events never appear in the grid, inspector or API snapshot. Then select both projects and confirm the workspace filter separates them.
-- [ ] Reassign a worker, restart the daemon and resume the same thread. Confirm its character persists. Check overflow with more active workers than characters and verify a stale slot can be reclaimed.
+- [ ] Select one disposable project in setup. Start a parent conversation and two workers in a supported IDE. Verify distinct runtime IDs, task excerpts, tool names, turn counts and completion status against the IDE or session source.
+- [ ] Open an unselected project in another window. Confirm its events never appear in the grid, inspector or API snapshot. Then select both projects and confirm the project filter separates them.
+- [ ] Verify the default conversation view shows detected top-level threads only. Confirm background workers appear in All activity. Reassign a worker and restart the daemon. Check overflow beyond roster capacity.
 - [ ] Leave a worker silent past the timeout, then resume it. Rotate the log and restart the IDE. Check for missing or duplicated activity.
-- [ ] If using a hook, try the [documented request](api.md) with a synthetic task. Verify that an invalid token or unselected workspace is rejected. Test each source separately before combining them.
+- [ ] If using a hook, try the [documented request](api.md) with a synthetic task. Verify that an invalid token or unselected project is rejected. Test each source separately before combining them.
 
-## Workspace and roster checks
+## Project and agent visibility
 
-- [ ] Add two projects, pin different rosters, and restart in live mode. Verify the saved choices and independent character assignments in both tabs.
+- [ ] Add two projects and pin different rosters. Verify the Project dropdown selects one project or All projects, and roster choices are independent.
 - [ ] Start a new named conversation with a matching roster title. Verify its character, then manually reassign it and check that the new assignment survives restart.
 - [ ] Remove the last monitored project and verify that new events are ignored until a project is added. Confirm that Demo Mode edits leave live settings unchanged.
+- [ ] In Manage Agents, test IDE conversations with a supported open-conversation source, then without it and verify fallback to detected top-level sessions.
+- [ ] Save Selected agents for two projects, restart and verify each selection. Choose All activity and verify workers appear only in that mode.
+- [ ] Confirm idle conversations remain visible with Idle status. Verify the dashboard does not require IntelliJ when Codex session metadata is available.
 
 ## First launch and shutdown
 

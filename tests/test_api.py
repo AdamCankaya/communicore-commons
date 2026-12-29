@@ -135,3 +135,34 @@ def test_demo_isolated(tmp_path):
         assert client.get("/api/agents").json()
         assert client.post("/api/ingest", json={}).status_code == 401
     assert not (tmp_path / "bindings.sqlite").exists()
+
+
+def test_hook_read_only_requires_explicit_boolean_on_each_event(dashboard, tmp_path):
+    headers = {"Authorization": "Bearer " + (tmp_path / ".ingest-token").read_text()}
+    event = dict(workspace=str(tmp_path), runtime_id="sprout", status="tool")
+
+    def post(**fields):
+        return dashboard.post("/api/ingest", json=event | fields, headers=headers)
+
+    assert post(read_only="true").status_code == 422
+    assert post(read_only=1).status_code == 422
+    assert post(read_only=True).json()["read_only"] is True
+    assert post().json()["read_only"] is None
+    assert post(read_only=False).json()["read_only"] is False
+
+
+def test_adapter_reports_open_state_and_sanitized_titles(dashboard, tmp_path):
+    headers = {"Authorization": "Bearer " + (tmp_path / ".ingest-token").read_text()}
+    event = dict(workspace=str(tmp_path), runtime_id="thread-ui", status="idle")
+
+    def send(**fields):
+        return dashboard.post("/api/ingest", json=event | fields, headers=headers)
+
+    assert send(ide_open="false").status_code == 422
+    assert send(is_subagent=1).status_code == 422
+    assert send(thread_title=["title"]).status_code == 422
+    item = send(ide_open=True, thread_title="Check token=secret-value").json()
+    assert item["ide_open"] is True and "secret-value" not in str(item)
+    assert send().json()["ide_open"] is True
+    assert send(ide_open=False).json()["ide_open"] is False
+    assert dashboard.get("/api/agents").json()[0]["ide_open"] is False

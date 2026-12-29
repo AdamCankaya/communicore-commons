@@ -14,12 +14,13 @@ import {
   RosterConfigService,
 } from "./services";
 import { Live, Persona, Project, WorkspacesPayload } from "./models";
+import { AgentVisibilityComponent, AgentVisibilityService } from "./agent-visibility";
 import { RosterPicker } from "./roster-picker";
 
 @Component({
   selector: "cc-root",
   standalone: true,
-  imports: [DatePipe, RosterPicker],
+  imports: [DatePipe, RosterPicker, AgentVisibilityComponent],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
     <header class="topbar">
@@ -46,9 +47,9 @@ import { RosterPicker } from "./roster-picker";
         </div>
         <div class="summary">
           <span class="summary-number">{{
-            count("all").toString().padStart(2, "0")
+            rows().length.toString().padStart(2, "0")
           }}</span><span class="summary-label"
-            >CHARACTERS<br />IN THE ROSTER</span
+            >{{ hasLiveProjects() ? "AGENTS" : "CHARACTERS" }}<br />{{ hasLiveProjects() ? "ON DISPLAY" : "IN THE ROSTER" }}</span
           >
         </div>
       </section>
@@ -69,7 +70,7 @@ import { RosterPicker } from "./roster-picker";
             <strong>{{ stream.connected() ? "Live Mode · Connected" : "Live Mode · Disconnected" }}</strong>
             <span aria-live="polite">{{ warning() }}</span>
           } @else {
-            <strong>Waiting for workspace information</strong>
+            <strong>Waiting for project information</strong>
           }
           @if (workspacePayload()?.replay) {
             <button class="connect-button" (click)="showConnectHelp.set(!showConnectHelp())">Connect My Agents</button>
@@ -99,9 +100,16 @@ import { RosterPicker } from "./roster-picker";
       } @else {
       <section class="project-manager" aria-labelledby="projects-title">
         <div class="project-heading">
-          <div><div class="eyebrow">MONITORED PROJECTS</div><h2 id="projects-title">Workspace roster assignments</h2></div>
+          <div><div class="eyebrow">MONITORED PROJECTS</div><h2 id="projects-title">Project settings</h2></div>
           <span>{{ projects().length }} {{ projects().length === 1 ? "project" : "projects" }} · {{ totalProjectActivity() }} active</span>
+          <button class="project-collapse" type="button" aria-controls="project-settings"
+            [attr.aria-expanded]="!projectsCollapsed()"
+            [attr.aria-label]="projectsCollapsed() ? 'Show project settings' : 'Hide project settings'"
+            (click)="projectsCollapsed.set(!projectsCollapsed())">
+            <span aria-hidden="true">{{ projectsCollapsed() ? "[+]" : "[−]" }}</span>
+          </button>
         </div>
+        <div id="project-settings" [hidden]="projectsCollapsed()">
         <form class="project-add" (submit)="addProject($event)">
           <label>Project folder path
             <input #projectPath type="text" required placeholder="C:\Projects\MyProject" aria-describedby="project-help" />
@@ -118,7 +126,7 @@ import { RosterPicker } from "./roster-picker";
         <div class="project-list">
           @for (project of projects(); track project.id) {
             <div class="project-row">
-              <button class="project-focus" (click)="selectProject(project)" [attr.aria-label]="'Show ' + project.label + ' workspace'">
+              <button class="project-focus" (click)="selectProject(project)" [attr.aria-label]="'Show ' + project.label + ' project'">
                 <b>{{ project.label }}</b><span>{{ project.active }} active · {{ project.available ? "watching" : "unavailable" }}</span>
               </button>
               <label [attr.for]="'project-roster-' + project.id">Roster</label>
@@ -132,36 +140,26 @@ import { RosterPicker } from "./roster-picker";
         </div>
         <p class="sr-only" aria-live="polite">{{ projectMessage() }}</p>
         @if (projectError()) { <p role="alert" class="project-error">{{ projectError() }}</p> }
+        </div>
       </section>
       }
-      <nav class="filters" aria-label="Filter characters">
-        <div class="filter-group" role="group" aria-label="Character status">
-          @for (f of filters; track f.id) {
-            <button
-              [attr.aria-pressed]="filter() === f.id"
-              (click)="filter.set(f.id)"
-            >
-              {{ f.name }} <span class="filter-count">{{ count(f.id) }}</span>
-            </button>
-          }
-        </div>
+      <nav class="filters" aria-label="Project and agent controls">
         <label class="workspace-select"
-          >WORKSPACE
+          >PROJECT
           <select
-            aria-label="Filter by workspace"
+            aria-label="Filter by project"
             [value]="workspaceFilter()"
             (change)="workspaceFilter.set($any($event.target).value)"
           >
-            <option value="all">All selected workspaces</option>
+            <option value="all">All projects</option>
             @for (w of workspaceNames(); track w) {
               <option [value]="w">{{ w }} ({{ activeFor(w) }} active)</option>
             }
           </select></label
         >
-        <div class="grid-label">
-          {{ visible().length }} CHARACTERS
-          <span aria-hidden="true">·</span> LIVE ROSTER
-        </div>
+        @if (hasLiveProjects()) {
+          <cc-agent-visibility [projects]="projects()" [agents]="allAgents()" [projectFilter]="workspaceFilter()" />
+        }
       </nav>
       <section
         class="roster"
@@ -169,7 +167,7 @@ import { RosterPicker } from "./roster-picker";
         aria-describedby="roster-help"
       >
         @for (
-          entry of visible();
+          entry of rows();
           track entry.live ? entry.live.workspace + ":" + entry.live.runtime_id : "idle:" + entry.workspace + ":" + entry.persona.id;
           let i = $index
         ) {
@@ -189,30 +187,32 @@ import { RosterPicker } from "./roster-picker";
                   alt=""
                   class="avatar" /><span
                   class="status-orbit"
-                  [class]="'status-orbit ' + (entry.live?.status ?? 'idle')"
+                  [class]="'status-orbit ' + displayStatus(entry.live)"
                   aria-hidden="true"
                   ><i></i></span></span
               ><span class="card-top"
                 ><span class="card-name">{{ entry.persona.name }}</span
                 ><span class="role">{{
-                  entry.persona.read_only
+                  entry.live?.read_only === true
                     ? "READ ONLY"
                     : (entry.persona.role_tags[0] ?? "COMMUNITY")
                 }}</span></span
-              ><span class="state-line"
+              >@if (hasLiveProjects() && entry.live) {
+                <span class="agent-identity">{{ conversationName(entry.live) }}</span>
+              }
+              <span class="state-line"
                 ><span class="state-icon" aria-hidden="true"
                   ><svg viewBox="0 0 16 16">
-                    @switch (entry.live?.status) {
+                    @switch (displayStatus(entry.live)) {
                       @case ("done") { <path d="M2 8l4 4 8-9"/> }
                       @case ("error") { <path d="M8 2v7m0 3v1"/> }
                       @case ("thinking") { <path d="M2 8h1m4 0h1m4 0h1"/> }
                       @case ("tool") { <path d="M5 4L1 8l4 4m6-8 4 4-4 4M9 2 7 14"/> }
-                      @case ("stale") { <path d="M8 3v5l3 2"/><circle cx="8" cy="8" r="7"/> }
                       @default { <circle cx="8" cy="8" r="4"/> }
                     }</svg></span
-                >{{ entry.live?.status ?? "idle" }}</span
+                >{{ displayStatus(entry.live) }}</span
               ><span class="task">{{
-                entry.live?.current_task || "Waiting for the next turn"
+                displayStatus(entry.live) === "idle" ? "Waiting for activity" : entry.live?.current_task || "Waiting for the next turn"
               }}</span
               ><span class="card-foot"
                 ><span class="workspace">{{
@@ -227,8 +227,12 @@ import { RosterPicker } from "./roster-picker";
         } @empty {
           <div class="empty">
             <span class="empty-icon" aria-hidden="true">◎</span>
-            <h2>No characters in this view</h2>
-            <p>Try another filter or reload the roster.</p>
+            <h2>No agents to show</h2>
+            @if (hasLiveProjects()) {
+              <p>Start a conversation in a monitored project or choose which agents to show in Manage Agents.</p>
+            } @else {
+              <p>Waiting for the dashboard to load.</p>
+            }
           </div>
         }
       </section>
@@ -272,7 +276,7 @@ import { RosterPicker } from "./roster-picker";
             <span class="eyebrow">CHARACTER PROFILE</span>
             <h2 id="drawer-title">{{ item.persona.name }}</h2>
             <span class="role">{{
-              item.persona.read_only
+              item.live?.read_only === true
                 ? "READ ONLY"
                 : item.persona.role_tags.join(" · ")
             }}</span>
@@ -288,13 +292,14 @@ import { RosterPicker } from "./roster-picker";
         </div>
         <div class="drawer-section">
           <div class="eyebrow">CURRENT TASK</div>
-          <p>{{ item.live?.current_task || "Waiting for the next turn." }}</p>
+          <p>{{ displayStatus(item.live) === "idle" ? "Waiting for activity" : item.live?.current_task || "Waiting for the next turn." }}</p>
         </div>
         <div class="drawer-section runtime">
           <div class="eyebrow">CURRENT PRESENCE</div>
           <div class="runtime-grid">
-            <span>STATUS</span><b>{{ item.live?.status ?? "idle" }}</b
-            ><span>WORKSPACE</span
+            @if (item.live?.thread_title) { <span>CONVERSATION</span><b>{{ item.live?.thread_title }}</b> }
+            <span>STATUS</span><b>{{ displayStatus(item.live) }}</b
+            ><span>PROJECT</span
             ><b>{{ item.live?.workspace ?? "Available" }}</b
             ><span>THREAD</span
             ><b class="mono">{{
@@ -311,17 +316,18 @@ import { RosterPicker } from "./roster-picker";
             <select
               id="assign"
               [value]="item.persona.id"
-              (change)="rebind(item, $any($event.target).value)"
+              (change)="rebind(item, $any($event.target).value, $event)"
               [disabled]="!item.live"
             >
               <option [value]="item.persona.id">{{ item.persona.name }}</option>
               @for (p of alternatives(item.persona, item.live?.workspace ?? item.workspace); track p.id) {
-                <option [value]="p.id">{{ p.name }}</option>
+                <option [value]="p.id">{{ assignmentLabel(p, item.live?.workspace ?? item.workspace) }}</option>
               }</select
             ><span class="assignment-note"
-              >Manual binding follows this thread in its workspace.</span
+              >Manual binding follows this agent in {{ item.workspace || "this project" }}. You can swap with a worker or an inactive conversation.</span
             >
           </div>
+          @if (bindingError()) { <p class="binding-error" role="alert">{{ bindingError() }}</p> }
         </div>
         <div class="drawer-section recent">
           <div class="recent-heading">
@@ -354,24 +360,21 @@ export class AppComponent implements OnInit {
   readonly store = inject(AgentStoreService);
   readonly stream = inject(AgentStreamService);
   private api = inject(RosterConfigService);
-  readonly filters = [
-    { id: "all", name: "All" },
-    { id: "active", name: "Active" },
-    { id: "readonly", name: "Read only" },
-    { id: "stale", name: "Stale" },
-  ];
-  readonly filter = signal("all");
+  private readonly visibility = inject(AgentVisibilityService);
+  readonly allAgents = computed(() => Object.values(this.store.live()));
+  readonly bindingError = signal("");
   readonly workspaceFilter = signal("all");
   readonly workspacePayload = signal<WorkspacesPayload | null>(null);
   readonly projectBusy = signal(false);
   readonly projectMessage = signal("");
   readonly projectError = signal("");
+  readonly projectsCollapsed = signal(false);
   readonly showConnectHelp = signal(false);
   readonly projects = computed(() => {
     const live = Object.values(this.store.live());
     return (this.workspacePayload()?.projects ?? []).map(project => ({
       ...project,
-      active: live.filter(a => a.workspace === project.label && ["thinking", "tool"].includes(a.status)).length,
+      active: live.filter(a => a.workspace === project.label && this.visibility.visible(a, project) && ["thinking", "tool"].includes(a.status)).length,
     }));
   });
   activeFor(label: string): number {
@@ -421,7 +424,7 @@ export class AppComponent implements OnInit {
       next: (d) =>
         this.warning.set(
           d.warnings?.join(" · ") ||
-            "Watching configured workspaces and waiting for activity.",
+            "Monitoring your projects.",
         ),
       error: () => this.warning.set("Diagnostics are unavailable."),
     });
@@ -432,11 +435,12 @@ export class AppComponent implements OnInit {
     this.stream.rosterEvents.subscribe((r) => this.store.setRoster(r));
     this.stream.events.subscribe((a) => {
       this.store.merge(a);
+      if (!this.rows().some(x => x.live?.workspace === a.workspace && x.live.runtime_id === a.runtime_id)) return;
       clearTimeout(this.announcementTimer);
       this.announcementTimer = setTimeout(
         () =>
           this.announcement.set(
-            `${(this.projects().find(p => p.label === a.workspace)?.personas ?? this.store.personas()).find((p) => p.id === a.agent_id)?.name ?? "A character"} is ${a.status}. ${a.current_task}`,
+            `${(this.projects().find(p => p.label === a.workspace)?.personas ?? this.store.personas()).find((p) => p.id === a.agent_id)?.name ?? "A character"} is ${this.displayStatus(a)}. ${a.status === "stale" ? "" : a.current_task}`,
           ),
         350,
       );
@@ -450,20 +454,17 @@ export class AppComponent implements OnInit {
     });
   }
   workspaceNames(): string[] {
-    return [...new Set([...this.projects().map(p => p.label), ...Object.values(this.store.live()).map(a => a.workspace)])].sort();
+    return this.projects().map(p => p.label).sort();
   }
   rosterName(id: string): string {
     return ({ classic: "Classic", pavilion: "Pavilion Crew", basil: "BASIL", custom: "Custom" } as Record<string, string>)[id] ?? id;
   }
-  count(id: string): number {
-    const a = this.rows();
-    if (id === "all") return a.length;
-    if (id === "active")
-      return a.filter(
-        (x) => x.live && ["thinking", "tool"].includes(x.live.status),
-      ).length;
-    if (id === "readonly") return a.filter((x) => x.persona.read_only).length;
-    return a.filter((x) => x.live?.status === "stale").length;
+  displayStatus(agent?: Live): string {
+    return !agent || agent.status === "stale" ? "idle" : agent.status;
+  }
+  conversationName(agent: Live): string {
+    return agent.thread_title || agent.agent_nickname ||
+      (agent.is_subagent ? "Worker " : "Conversation ") + agent.runtime_id.slice(-8);
   }
   readonly rows = computed(() => {
     const payload = this.workspacePayload();
@@ -472,6 +473,20 @@ export class AppComponent implements OnInit {
       const allLive = Object.values(this.store.live());
       a = payload.projects.flatMap(project => {
         if (this.workspaceFilter() !== "all" && this.workspaceFilter() !== project.label) return [];
+        if (!payload.replay) {
+          return allLive.filter(item => item.workspace === project.label && this.visibility.visible(item, project)).map(item => ({
+            persona: project.personas.find(person => person.id === item.agent_id) ?? {
+              id: item.agent_id,
+              name: item.agent_nickname || (item.is_subagent ? "Worker " : "Thread ") + item.agent_id,
+              avatar: "/media/" + encodeURIComponent(item.agent_id),
+              personality: item.is_subagent ? "Agent worker" : "Agent thread",
+              background: "This agent has no roster character assigned yet.",
+              role_tags: [item.agent_role || (item.is_subagent ? "WORKER" : "THREAD")],
+            },
+            live: item,
+            workspace: project.label,
+          }));
+        }
         const known = new Set(project.personas.map(p => p.id));
         const rows = project.personas.map(persona => ({
           persona,
@@ -490,16 +505,8 @@ export class AppComponent implements OnInit {
     }
     return a;
   });
-  visible(): Array<{ persona: Persona; live?: Live; workspace?: string }> {
-    const a = this.rows();
-    const f = this.filter();
-    if (f === "active")
-      return a.filter(
-        (x) => x.live && ["thinking", "tool"].includes(x.live.status),
-      );
-    if (f === "readonly") return a.filter((x) => x.persona.read_only);
-    if (f === "stale") return a.filter((x) => x.live?.status === "stale");
-    return a;
+  hasLiveProjects(): boolean {
+    return Array.isArray(this.workspacePayload()?.projects) && !this.workspacePayload()?.replay;
   }
   selectProject(project: Project): void { this.workspaceFilter.set(project.label); }
   addProject(event: Event): void {
@@ -510,7 +517,7 @@ export class AppComponent implements OnInit {
     if (!path || this.projectBusy()) return;
     this.projectBusy.set(true); this.projectError.set("");
     this.api.addWorkspace(path, roster).subscribe({
-      next: payload => { this.workspacePayload.set(payload); this.projectBusy.set(false); form.reset(); this.projectMessage.set("Project added to monitored workspaces."); },
+      next: payload => { this.workspacePayload.set(payload); this.projectBusy.set(false); form.reset(); this.projectMessage.set("Project added."); },
       error: () => { this.projectBusy.set(false); this.projectError.set("Could not add this project. Confirm the folder exists and is accessible."); },
     });
   }
@@ -553,7 +560,25 @@ export class AppComponent implements OnInit {
   }
   alternatives(p: Persona, workspace?: string): Persona[] {
     const people = workspace ? this.projects().find(x => x.label === workspace)?.personas : undefined;
-    return (people ?? this.store.personas()).filter((x) => x.id !== p.id);
+    const agents = Object.values(this.store.live()).filter(agent => agent.workspace === workspace);
+    const current = agents.find(agent => agent.agent_id === p.id);
+    return (people ?? this.store.personas()).filter(person => {
+      if (person.id === p.id) return false;
+      const holder = agents.find(agent => agent.agent_id === person.id);
+      if (!holder) return true;
+      if (current?.is_subagent) return !!holder.is_subagent;
+      if (holder.status === "stale") return true;
+      return !!holder.is_subagent;
+    });
+  }
+  assignmentLabel(persona: Persona, workspace?: string): string {
+    const holder = Object.values(this.store.live()).find(agent => agent.workspace === workspace && agent.agent_id === persona.id);
+    if (!holder) return persona.name + " · available";
+    const name = this.conversationName(holder);
+    const type = holder.is_subagent ? "worker" : "thread";
+    return holder.status === "stale"
+      ? persona.name + " · inactive " + type
+      : persona.name + " · " + type + " " + name;
   }
   open(p: Persona, l: Live | undefined, e: Event, workspace?: string): void {
     this.priorFocus = e.currentTarget as HTMLElement;
@@ -610,20 +635,26 @@ export class AppComponent implements OnInit {
       },
     });
   }
-  rebind(item: { persona: Persona; live?: Live }, id: string): void {
+  rebind(item: { persona: Persona; live?: Live }, id: string, event?: Event): void {
     this.errorAnnouncement.set("");
+    this.bindingError.set("");
     if (!item.live) return;
     this.api.rebind(item.live, id).subscribe({
       next: (live) => {
         this.store.merge(live);
-        const p = this.store.personas().find((x) => x.id === id);
-        if (p) this.drawer.set({ persona: p, live });
+        const workspace = item.live?.workspace;
+        const p = this.projects().find(project => project.label === workspace)?.personas.find(person => person.id === id)
+          ?? this.store.personas().find((x) => x.id === id);
+        if (p) this.drawer.set({ persona: p, live, workspace });
         this.announcement.set(`Character reassigned to ${p?.name ?? id}.`);
       },
-      error: () =>
+      error: () => {
+        this.bindingError.set("That character could not be assigned. Choose another character and try again.");
         this.errorAnnouncement.set(
           "Character reassignment failed. The character may already be assigned.",
-        ),
+        );
+        if (event?.target instanceof HTMLSelectElement) event.target.value = item.persona.id;
+      },
     });
   }
 }

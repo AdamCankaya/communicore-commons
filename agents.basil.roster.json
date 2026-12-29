@@ -20,8 +20,7 @@
     "match_thread_titles": [
       "01 — Atlas | Data Acquisition & Clinical Endpoints",
       "01 — BASIL | Data Acquisition & Clinical Endpoints"
-    ],
-    "read_only": false
+    ]
   },
   {
     "id": "02",
@@ -44,8 +43,7 @@
     "match_thread_titles": [
       "02 — Ada | Data Engineering & Preprocessing",
       "02 — BASIL | Data Engineering & Preprocessing"
-    ],
-    "read_only": false
+    ]
   },
   {
     "id": "03",
@@ -68,8 +66,7 @@
     "match_thread_titles": [
       "03 — Max | Machine Learning & Model Evaluation",
       "03 — BASIL | Machine Learning & Model Evaluation"
-    ],
-    "read_only": false
+    ]
   },
   {
     "id": "04",
@@ -92,8 +89,7 @@
     "match_thread_titles": [
       "04 — Sentinel | Integration, Automation & Research Integrity",
       "04 — BASIL | Integration, Automation & Research Integrity"
-    ],
-    "read_only": false
+    ]
   },
   {
     "id": "05",
@@ -116,8 +112,7 @@
     "match_thread_titles": [
       "05 — Sage | Scientific & Statistical Review",
       "05 — BASIL | Scientific & Statistical Review"
-    ],
-    "read_only": false
+    ]
   },
   {
     "id": "06",
@@ -140,8 +135,7 @@
     "match_thread_titles": [
       "06 — Athena | Literature Review & Dissertation Development",
       "06 — BASIL | Literature Review & Dissertation Development"
-    ],
-    "read_only": false
+    ]
   },
   {
     "id": "07",
@@ -164,15 +158,14 @@
     "match_thread_titles": [
       "07 — Clara | Research Governance & Scientific Approvals",
       "07 — BASIL | Research Governance & Scientific Approvals"
-    ],
-    "read_only": false
+    ]
   },
   {
     "id": "08",
     "name": "Iris",
     "avatar": "basil-iris.png",
     "personality": "Observant and advisory.",
-    "background": "Biological Validation & Decision Support (Read-Only)",
+    "background": "Biological Validation & Decision Support",
     "role_tags": [
       "BIOLOGICAL_ADVISOR"
     ],
@@ -188,7 +181,6 @@
     "match_thread_titles": [
       "08 — Iris | Biology Advisor",
       "BASIL | Bio-Advisor | Biological Validation & Decision Support (Read-Only)"
-    ],
-    "read_only": true
+    ]
   }
 ]

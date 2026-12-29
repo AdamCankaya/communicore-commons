@@ -109,7 +109,7 @@ def init(path: Path) -> Config:
     builtin_root = Path(__file__).resolve().parents[1]
     codex_value = ask("Codex log/event folders (comma-separated)", str(codex) if codex.exists() else "")
     idea_value = ask("Optional IntelliJ JSONL folders (comma-separated)", "")
-    workspace_value = ask("Workspace roots (comma-separated)", str(Path.cwd()))
+    workspace_value = ask("Project folders to monitor (comma-separated)", str(Path.cwd()))
     host_value = ask("Loopback bind address", "127.0.0.1")
     port_value = ask("Port", "4747")
     timeout_value = ask("Stale timeout seconds", "120")

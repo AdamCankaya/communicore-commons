@@ -1,6 +1,6 @@
-"""Persistent workspace to roster choices.
+"""Persistent project to roster choices.
 
-Workspace paths are stored only in the local config file. Callers should expose
+Project paths are stored only in the local config file. Callers should expose
 the hashed workspace label to clients, never the path itself.
 """
 from __future__ import annotations
@@ -23,7 +23,7 @@ def _resolve(config: Config, value: str) -> Path:
 
 
 def load_settings(config: Config) -> tuple[dict[Path, str], dict[str, Config]]:
-    """Return explicit workspace overrides and all selectable roster profiles."""
+    """Return explicit project overrides and all selectable roster profiles."""
     try:
         raw = tomllib.loads(config.source.read_text(encoding="utf-8"))
     except (OSError, tomllib.TOMLDecodeError) as exc:
