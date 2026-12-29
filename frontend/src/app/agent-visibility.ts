@@ -1,5 +1,6 @@
 import { ChangeDetectionStrategy, Component, Injectable, computed, inject, input, signal } from "@angular/core";
 import { Live, Project } from "./models";
+import { projectDisplayName } from "./project-label";
 
 export type AgentVisibilityMode = "ide" | "selected" | "all";
 
@@ -31,7 +32,7 @@ const STORAGE_KEY = "communicore.agent-visibility.v1";
           <p class="visibility-help">IDE conversations follows an IDE’s open-conversation list when available. Local Codex session logs do not report open tabs, so this mode falls back to all detected top-level conversations for those logs. Workers stay hidden.</p>
           @for (project of shownProjects(); track project.id) {
             <fieldset class="visibility-project">
-              <legend>{{ project.label }}</legend>
+              <legend [attr.title]="project.label">{{ displayProjectName(project) }}</legend>
               <label>
                 <input type="radio" [name]="'visibility-' + project.id" value="ide"
                   [checked]="mode(project) === 'ide'" (change)="setMode(project, 'ide')" />
@@ -48,7 +49,8 @@ const STORAGE_KEY = "communicore.agent-visibility.v1";
                 All activity
               </label>
               @if (mode(project) === "selected") {
-                <ul class="visibility-agents" [attr.aria-label]="'Agents in ' + project.label">
+                <ul class="visibility-agents" [attr.aria-label]="'Agents in ' + displayProjectName(project)"
+                  [attr.title]="project.label">
                   @for (agent of agentsFor(project); track agent.runtime_id) {
                     <li>
                       <label>
@@ -101,6 +103,9 @@ export class AgentVisibilityComponent {
     return this.projects().filter(project => filter === "all" || project.label === filter);
   });
   private readonly visibility = inject(AgentVisibilityService);
+  displayProjectName(project: Project): string {
+    return projectDisplayName(project.label, this.projects());
+  }
   readonly usingLogFallback = computed(() => this.shownProjects().some(project =>
     this.mode(project) === "ide" && this.agentsFor(project).some(agent =>
       !agent.is_subagent && agent.ide_open == null)));

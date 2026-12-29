@@ -82,12 +82,26 @@ describe("Commons dashboard", () => {
     app.store.replaceLive(Array.from({length: 9}, (_, i) => ({
       agent_id: i === 8 ? "overflow-1" : String(i+1),
       runtime_id: "thread-" + i, workspace: "project", is_subagent: i !== 0 && i !== 2,
+      agent_nickname: i === 2 ? "Sprout" : undefined,
+      thread_title: i === 0 ? "Project setup" : undefined,
       status: i === 0 || i === 7 ? "thinking" : "stale", current_task: "", ts: "", turn_count: 1,
     })));
     fixture.detectChanges();
     expect(cards()).toBe(2);
     expect(app.rows()).toHaveLength(2);
     expect(fixture.nativeElement.textContent).toContain("Sprout");
+    const subtitles = () => Array.from(
+      fixture.nativeElement.querySelectorAll(".card .agent-identity") as NodeListOf<HTMLElement>,
+      el => el.textContent.trim(),
+    );
+    expect(subtitles()).toEqual(["Project setup"]);
+    const sprout = app.store.live()["project:thread-2"];
+    app.store.merge({ ...sprout, thread_title: "Sprout" });
+    fixture.detectChanges();
+    expect(subtitles()).toEqual(["Project setup"]);
+    app.store.merge({ ...sprout, thread_title: "sprout" });
+    fixture.detectChanges();
+    expect(subtitles()).toContain("sprout");
     expect(fixture.nativeElement.querySelector("cc-agent-visibility")).toBeTruthy();
     expect(fixture.nativeElement.querySelector(".filter-group")).toBeNull();
     expect(fixture.nativeElement.querySelector(".roster").textContent).not.toContain("stale");
@@ -144,7 +158,7 @@ describe("Commons dashboard", () => {
     fixture.detectChanges();
     expect(fixture.nativeElement.querySelector('[role="dialog"]')).toBeNull();
   });
-  it("shows read-only status only from live agent permission telemetry", () => {
+  it("shows only actual agent information on cards and keeps character specialties in details", () => {
     const fixture = TestBed.createComponent(AppComponent);
     fixture.detectChanges();
     const store = TestBed.inject(AgentStoreService);
@@ -158,6 +172,7 @@ describe("Commons dashboard", () => {
       turn_count: 1,
       ts: "2026-01-01T00:00:00Z",
       read_only: false,
+      agent_role: "Builder",
     });
     store.merge({
       agent_id: "02",
@@ -168,12 +183,33 @@ describe("Commons dashboard", () => {
       turn_count: 1,
       ts: "2026-01-01T00:00:00Z",
       read_only: true,
+      agent_role: "Reviewer",
+    });
+    store.merge({
+      agent_id: "unmapped",
+      runtime_id: "unmapped-thread",
+      workspace: "project",
+      status: "thinking",
+      current_task: "Inspect",
+      turn_count: 1,
+      ts: "2026-01-01T00:00:00Z",
     });
     fixture.detectChanges();
+    const app = fixture.componentInstance;
     const cards = fixture.nativeElement.querySelectorAll(".card");
-    expect(cards[0].textContent).toContain("Guide");
+    expect(cards[0].textContent).toContain("Builder");
+    expect(cards[0].textContent).not.toContain("Guide");
     expect(cards[0].textContent).not.toContain("READ ONLY");
     expect(cards[1].textContent).toContain("READ ONLY");
+    expect(cards[1].textContent).not.toContain("Observer");
+    expect(cards[1].textContent).not.toContain("Reviewer");
+    expect(app.agentBadge(store.live()["project:unmapped-thread"])).toBe("");
+
+    cards[1].querySelector(".card-open").click();
+    fixture.detectChanges();
+    expect(fixture.nativeElement.querySelector('[role="dialog"]').textContent).toContain("Observer");
+    fixture.nativeElement.querySelector('[role="dialog"] button[aria-label="Close Pavilion Notes"]').click();
+    fixture.detectChanges();
 
     store.merge({
       agent_id: "02",
@@ -186,7 +222,8 @@ describe("Commons dashboard", () => {
       read_only: false,
     });
     fixture.detectChanges();
-    expect(cards[1].textContent).toContain("Observer");
+    expect(cards[1].textContent).toContain("Reviewer");
+    expect(cards[1].textContent).not.toContain("Observer");
     expect(cards[1].textContent).not.toContain("READ ONLY");
 
     store.merge({
@@ -200,7 +237,78 @@ describe("Commons dashboard", () => {
     });
     fixture.detectChanges();
     expect(cards[1].textContent).not.toContain("READ ONLY");
+    expect(cards[1].textContent).not.toContain("Observer");
     expect(store.live()["project:restricted"].read_only).toBeNull();
+  });
+  it("hides unique project suffixes while retaining identifiers in tooltips and values", () => {
+    const fixture = TestBed.createComponent(AppComponent);
+    fixture.detectChanges();
+    const app = fixture.componentInstance;
+    const labels = [
+      "orchard · a1b2c3d4e5f60708",
+      "garden · 1111111111111111",
+      "garden · 2222222222222222",
+    ];
+    const projects = labels.map((label, index) => ({
+      id: `project-${index}`,
+      label,
+      roster: "classic",
+      active: 1,
+      available: true,
+      inherits: true,
+      personas: people,
+    }));
+    app.workspacePayload.set({
+      replay: false,
+      choices: ["classic"],
+      default_roster: "classic",
+      projects,
+    });
+    app.store.replaceLive(labels.map((workspace, index) => ({
+      agent_id: "01",
+      runtime_id: `thread-${index}`,
+      workspace,
+      status: "thinking",
+      current_task: "Working",
+      turn_count: 1,
+      ts: "2026-01-01T00:00:00Z",
+    })));
+    fixture.detectChanges();
+
+    const focusButtons = Array.from(
+      fixture.nativeElement.querySelectorAll(".project-focus") as NodeListOf<HTMLElement>,
+    );
+    expect(focusButtons.map(button => button.querySelector("b")?.textContent?.trim())).toEqual([
+      "orchard", "garden · 1111111111111111", "garden · 2222222222222222",
+    ]);
+    expect(focusButtons.map(button => button.title)).toEqual(labels);
+    for (const button of focusButtons.slice(1)) {
+      const row = button.closest(".project-row")!;
+      for (const control of row.querySelectorAll("button, select")) {
+        expect(control.getAttribute("aria-label")).toContain(button.title);
+      }
+    }
+
+    const projectOptions = Array.from(
+      fixture.nativeElement.querySelectorAll('select[aria-label="Filter by project"] option') as NodeListOf<HTMLOptionElement>,
+    );
+    const sortedLabels = [...labels].sort();
+    expect(projectOptions.map(option => option.value)).toEqual(["all", ...sortedLabels]);
+    expect(projectOptions.map(option => option.textContent?.trim())).toEqual([
+      "All projects",
+      "garden · 1111111111111111 (1 active)",
+      "garden · 2222222222222222 (1 active)",
+      "orchard (1 active)",
+    ]);
+    expect(projectOptions.slice(1).map(option => option.title)).toEqual(sortedLabels);
+
+    const cardProjects = Array.from(
+      fixture.nativeElement.querySelectorAll(".card .workspace") as NodeListOf<HTMLElement>,
+    );
+    expect(cardProjects.map(project => project.textContent?.trim())).toEqual([
+      "orchard", "garden · 1111111111111111", "garden · 2222222222222222",
+    ]);
+    expect(cardProjects.map(project => project.title)).toEqual(labels);
   });
 });
 

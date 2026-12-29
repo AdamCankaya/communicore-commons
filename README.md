@@ -55,6 +55,8 @@ The Live dashboard shows one card per conversation, including idle conversations
 2. Open a character card that has received activity. In **Pavilion Notes**, choose an available character under **Assign a character**. The change applies immediately. If the selector is disabled, wait for the thread to report activity.
 3. Live assignments follow that thread within its project across restarts. For recurring names and roles, see [automatic matching](#how-characters-are-assigned). To change portraits and biographies, see [custom roster files](#roster-and-portraits).
 
+Character specialties appear in Pavilion Notes. A card badge appears only for the role reported by the agent, or when the agent reports read-only permissions. If the agent has not reported a role or read-only access, the card has no role badge.
+
 ![The Orchard project pinned to Pavilion Crew](docs/images/roster.png)
 
 <img src="docs/images/mapping.png" width="415" alt="Pavilion Notes showing Reef and the Assign a character selector">
@@ -214,7 +216,7 @@ The adapter targets observed rollout fields. It makes no assumption that every I
 - Check `%USERPROFILE%\.codex\sessions` on Windows or `~/.codex/sessions` on Unix. A custom Codex home may place sessions elsewhere.
 - For IntelliJ IDEA 2026.3 on Windows, inspect `%LOCALAPPDATA%\JetBrains\IntelliJIdea2026.3\log` for relevant JSONL exports. The standard text idea.log is unsupported. Add an IDE directory only if it contains compatible events. The daemon does not modify the IDE or install a hook automatically.
 - Session metadata supplies the thread ID and cwd or project folder. Turn starts, user messages, tool names and completion records drive the status. Raw tool output and reasoning are omitted. Turn counts reflect observed events and can be partial on long-running threads.
-- Different IDE windows for the same project folder share one project. The deepest selected ancestor wins. Equal folder names in different locations receive distinct hashed labels. Each subagent needs its own runtime ID.
+- Different IDE windows for the same project folder share one project. The deepest selected ancestor wins. Hover over a project name to see its full identifier. When two monitored folders share a name, the dashboard shows their hexadecimal identifiers beside the name. Each subagent needs its own runtime ID.
 - Sticky mappings survive restarts in bindings.sqlite beside config.toml. Choose an available character in Pavilion Notes to reassign it. A thread can swap characters with a worker or a stale thread. Other current threads are protected from manual reassignment. Workers beyond roster capacity get numbered overflow slots.
 - If your adapter lacks usable session metadata, send normalized events using the [authenticated hook example](docs/api.md). Configure the producer yourself and avoid sending the same activity twice through different sources.
 

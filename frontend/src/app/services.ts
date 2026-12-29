@@ -101,7 +101,7 @@ export class AgentStoreService {
             avatar: `/media/${encodeURIComponent(a.agent_id)}`,
             personality: "Unmapped runtime worker",
             background: "This worker has no roster assignment yet.",
-            role_tags: ["OVERFLOW"],
+            role_tags: [],
           } as Persona,
           live: a,
         })),

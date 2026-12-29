@@ -348,7 +348,8 @@ main { width: min(1440px, 100%); margin: 0 auto; padding: 0 clamp(22px, 5vw, 70p
 .card-top { display: flex; min-width: 0; align-items: baseline; justify-content: space-between; gap: 8px }
 .card-name { color: #fff2d6; font-size: 20px; font-weight: 700; letter-spacing: -.035em }
 .role {
-  flex: 0 0 auto;
+  flex: 0 1 auto;
+  overflow-wrap: anywhere;
   padding: 5px 8px;
   border: 1px solid #7384a4;
   border-radius: 2px 7px;

@@ -1,3 +1,4 @@
+import { projectDisplayName } from "./project-label";
 import {
   ChangeDetectionStrategy,
   Component,
@@ -126,15 +127,15 @@ import { RosterPicker } from "./roster-picker";
         <div class="project-list">
           @for (project of projects(); track project.id) {
             <div class="project-row">
-              <button class="project-focus" (click)="selectProject(project)" [attr.aria-label]="'Show ' + project.label + ' project'">
-                <b>{{ project.label }}</b><span>{{ project.active }} active · {{ project.available ? "watching" : "unavailable" }}</span>
+              <button class="project-focus" [title]="project.label" (click)="selectProject(project)" [attr.aria-label]="'Show ' + projectName(project.label) + ' project'">
+                <b>{{ projectName(project.label) }}</b><span>{{ project.active }} active · {{ project.available ? "watching" : "unavailable" }}</span>
               </button>
               <label [attr.for]="'project-roster-' + project.id">Roster</label>
-              <select [id]="'project-roster-' + project.id" [attr.aria-label]="'Roster for ' + project.label" [value]="project.inherits ? '' : project.roster" (change)="chooseProjectRoster(project, $any($event.target).value)">
+              <select [id]="'project-roster-' + project.id" [attr.aria-label]="'Roster for ' + projectName(project.label)" [value]="project.inherits ? '' : project.roster" (change)="chooseProjectRoster(project, $any($event.target).value)">
                 <option value="">Use session default ({{ rosterName(workspacePayload()?.default_roster ?? "classic") }})</option>
                 @for (choice of workspaceChoices(); track choice) { <option [value]="choice">{{ rosterName(choice) }}</option> }
               </select>
-              <button class="remove-project" (click)="removeProject(project)" [disabled]="projectBusy()" [attr.aria-label]="'Stop monitoring ' + project.label">Remove</button>
+              <button class="remove-project" (click)="removeProject(project)" [disabled]="projectBusy()" [attr.aria-label]="'Stop monitoring ' + projectName(project.label)">Remove</button>
             </div>
           } @empty { <p class="project-help">No project folders are configured yet.</p> }
         </div>
@@ -148,12 +149,13 @@ import { RosterPicker } from "./roster-picker";
           >PROJECT
           <select
             aria-label="Filter by project"
+            [attr.title]="workspaceFilter() === 'all' ? null : workspaceFilter()"
             [value]="workspaceFilter()"
             (change)="workspaceFilter.set($any($event.target).value)"
           >
             <option value="all">All projects</option>
             @for (w of workspaceNames(); track w) {
-              <option [value]="w">{{ w }} ({{ activeFor(w) }} active)</option>
+              <option [value]="w" [title]="w">{{ projectName(w) }} ({{ activeFor(w) }} active)</option>
             }
           </select></label
         >
@@ -171,6 +173,7 @@ import { RosterPicker } from "./roster-picker";
           track entry.live ? entry.live.workspace + ":" + entry.live.runtime_id : "idle:" + entry.workspace + ":" + entry.persona.id;
           let i = $index
         ) {
+          @let projectLabel = entry.live?.workspace || entry.workspace;
           <article
             class="card"
             [class.card-selected]="selectedRuntime() === entry.live?.runtime_id"
@@ -190,15 +193,17 @@ import { RosterPicker } from "./roster-picker";
                   [class]="'status-orbit ' + displayStatus(entry.live)"
                   aria-hidden="true"
                   ><i></i></span></span
-              ><span class="card-top"
-                ><span class="card-name">{{ entry.persona.name }}</span
-                ><span class="role">{{
-                  entry.live?.read_only === true
-                    ? "READ ONLY"
-                    : (entry.persona.role_tags[0] ?? "COMMUNITY")
-                }}</span></span
-              >@if (hasLiveProjects() && entry.live) {
-                <span class="agent-identity">{{ conversationName(entry.live) }}</span>
+              ><span class="card-top">
+                <span class="card-name">{{ entry.persona.name }}</span>
+                @if (agentBadge(entry.live); as badge) {
+                  <span class="role">{{ badge }}</span>
+                }
+              </span>
+              @if (hasLiveProjects() && entry.live) {
+                @let identity = conversationName(entry.live);
+                @if (identity !== entry.persona.name) {
+                  <span class="agent-identity">{{ identity }}</span>
+                }
               }
               <span class="state-line"
                 ><span class="state-icon" aria-hidden="true"
@@ -215,9 +220,7 @@ import { RosterPicker } from "./roster-picker";
                 displayStatus(entry.live) === "idle" ? "Waiting for activity" : entry.live?.current_task || "Waiting for the next turn"
               }}</span
               ><span class="card-foot"
-                ><span class="workspace">{{
-                  entry.live?.workspace || entry.workspace || "Available"
-                }}</span
+                ><span class="workspace" [attr.title]="projectLabel">{{ projectLabel ? projectName(projectLabel) : "Available" }}</span
                 ><span class="turns"
                   >{{ entry.live?.turn_count ?? 0 }} {{ entry.live?.turn_count === 1 ? "turn" : "turns" }}</span
                 ></span
@@ -275,11 +278,9 @@ import { RosterPicker } from "./roster-picker";
           <div>
             <span class="eyebrow">CHARACTER PROFILE</span>
             <h2 id="drawer-title">{{ item.persona.name }}</h2>
-            <span class="role">{{
-              item.live?.read_only === true
-                ? "READ ONLY"
-                : item.persona.role_tags.join(" · ")
-            }}</span>
+            @if (item.persona.role_tags.length) {
+              <span class="role">Specialties · {{ item.persona.role_tags.join(" · ") }}</span>
+            }
           </div>
         </div>
         <div class="drawer-section">
@@ -300,13 +301,14 @@ import { RosterPicker } from "./roster-picker";
             @if (item.live?.thread_title) { <span>CONVERSATION</span><b>{{ item.live?.thread_title }}</b> }
             <span>STATUS</span><b>{{ displayStatus(item.live) }}</b
             ><span>PROJECT</span
-            ><b>{{ item.live?.workspace ?? "Available" }}</b
+            ><b [attr.title]="item.workspace">{{ item.workspace ? projectName(item.workspace) : "Available" }}</b
             ><span>THREAD</span
             ><b class="mono">{{
               item.live?.runtime_id ?? "No active thread"
             }}</b
             ><span>TURN COUNT</span><b>{{ item.live?.turn_count ?? 0 }}</b>
             @if (item.live?.agent_nickname) { <span>CODEX NAME</span><b>{{ item.live?.agent_nickname }}</b> }
+            @if (item.live?.read_only === true) { <span>PERMISSIONS</span><b>READ ONLY</b> }
             @if (item.live?.agent_role) { <span>CODEX ROLE</span><b>{{ item.live?.agent_role }}</b> }
           </div>
         </div>
@@ -324,7 +326,7 @@ import { RosterPicker } from "./roster-picker";
                 <option [value]="p.id">{{ assignmentLabel(p, item.live?.workspace ?? item.workspace) }}</option>
               }</select
             ><span class="assignment-note"
-              >Manual binding follows this agent in {{ item.workspace || "this project" }}. You can swap with a worker or an inactive conversation.</span
+              >Manual binding follows this agent in <span [attr.title]="item.workspace">{{ item.workspace ? projectName(item.workspace) : "this project" }}</span>. You can swap with a worker or an inactive conversation.</span
             >
           </div>
           @if (bindingError()) { <p class="binding-error" role="alert">{{ bindingError() }}</p> }
@@ -453,6 +455,9 @@ export class AppComponent implements OnInit {
       error: () => this.stream.connect(),
     });
   }
+  projectName(label: string): string {
+    return projectDisplayName(label, this.projects());
+  }
   workspaceNames(): string[] {
     return this.projects().map(p => p.label).sort();
   }
@@ -462,6 +467,13 @@ export class AppComponent implements OnInit {
   displayStatus(agent?: Live): string {
     return !agent || agent.status === "stale" ? "idle" : agent.status;
   }
+  agentBadge(agent?: Live): string {
+    if (agent?.read_only === true) return "READ ONLY";
+    const role = agent?.agent_role?.trim() ?? "";
+    // A role name alone cannot establish sandbox permissions.
+    return /^read[\s_-]*only$/i.test(role) ? "" : role;
+  }
+
   conversationName(agent: Live): string {
     return agent.thread_title || agent.agent_nickname ||
       (agent.is_subagent ? "Worker " : "Conversation ") + agent.runtime_id.slice(-8);
@@ -481,7 +493,7 @@ export class AppComponent implements OnInit {
               avatar: "/media/" + encodeURIComponent(item.agent_id),
               personality: item.is_subagent ? "Agent worker" : "Agent thread",
               background: "This agent has no roster character assigned yet.",
-              role_tags: [item.agent_role || (item.is_subagent ? "WORKER" : "THREAD")],
+              role_tags: [],
             },
             live: item,
             workspace: project.label,
@@ -494,7 +506,7 @@ export class AppComponent implements OnInit {
           live: allLive.find(item => item.workspace === project.label && item.agent_id === persona.id),
         }));
         const overflow = allLive.filter(item => item.workspace === project.label && !known.has(item.agent_id)).map(item => ({
-          persona: { id: item.agent_id, name: item.agent_nickname || ("Worker " + item.agent_id), avatar: "/media/" + encodeURIComponent(item.agent_id), personality: "Unmapped runtime worker", background: "This worker has no roster assignment yet.", role_tags: [item.agent_role || "OVERFLOW"] },
+          persona: { id: item.agent_id, name: item.agent_nickname || ("Worker " + item.agent_id), avatar: "/media/" + encodeURIComponent(item.agent_id), personality: "Unmapped runtime worker", background: "This worker has no roster assignment yet.", role_tags: [] },
           live: item, workspace: project.label,
         }));
         return [...rows, ...overflow];
@@ -524,16 +536,17 @@ export class AppComponent implements OnInit {
   chooseProjectRoster(project: Project, roster: string): void {
     this.projectError.set("");
     this.api.setWorkspaceRoster(project.id, roster).subscribe({
-      next: payload => { this.workspacePayload.set(payload); this.projectMessage.set(project.label + " roster preference saved."); },
+      next: payload => { this.workspacePayload.set(payload); this.projectMessage.set(this.projectName(project.label) + " roster preference saved."); },
       error: () => this.projectError.set("Could not save this project's roster preference."),
     });
   }
   removeProject(project: Project): void {
     if (this.projectBusy()) return;
-    if (!window.confirm("Stop monitoring " + project.label + "? Its files will remain untouched.")) return;
+    const name = this.projectName(project.label);
+    if (!window.confirm("Stop monitoring " + name + "? Its files will remain untouched.")) return;
     this.projectBusy.set(true); this.projectError.set("");
     this.api.removeWorkspace(project.id).subscribe({
-      next: payload => { this.workspacePayload.set(payload); this.projectBusy.set(false); if (this.workspaceFilter() === project.label) this.workspaceFilter.set("all"); this.projectMessage.set(project.label + " removed from monitoring."); },
+      next: payload => { this.workspacePayload.set(payload); this.projectBusy.set(false); if (this.workspaceFilter() === project.label) this.workspaceFilter.set("all"); this.projectMessage.set(name + " removed from monitoring."); },
       error: () => { this.projectBusy.set(false); this.projectError.set("Could not remove this project from monitoring."); },
     });
   }
