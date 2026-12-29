@@ -111,15 +111,18 @@ describe("Commons dashboard", () => {
     expect(available).not.toContain("1");
     expect(available).not.toContain("3");
   });
-  it("offers both built-in rosters and announces a session change", () => {
+  it("opens a character library instead of global roster controls", () => {
     const fixture = TestBed.createComponent(AppComponent);
     fixture.detectChanges();
-    const picker: HTMLSelectElement = fixture.nativeElement.querySelector("cc-roster-picker select");
-    expect(Array.from(picker.options, option => option.text)).toEqual(["Classic", "Pavilion Crew"]);
-    picker.value = "pavilion";
-    picker.dispatchEvent(new Event("change"));
+    const host = fixture.nativeElement;
+    expect(host.querySelector("cc-roster-picker")).toBeNull();
+    expect(host.textContent).not.toContain("Reload roster");
+    host.querySelector(".library-toggle").click();
     fixture.detectChanges();
-    expect(fixture.nativeElement.textContent).toContain("Pavilion Crew roster active");
+    expect(host.querySelector("cc-character-library")).toBeTruthy();
+    fixture.componentInstance.escape();
+    fixture.detectChanges();
+    expect(host.querySelector("cc-character-library")).toBeNull();
   });
   it("renders semantic landmarks, a roster and labeled filter controls", () => {
     const fixture = TestBed.createComponent(AppComponent);
@@ -157,6 +160,28 @@ describe("Commons dashboard", () => {
     document.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape" }));
     fixture.detectChanges();
     expect(fixture.nativeElement.querySelector('[role="dialog"]')).toBeNull();
+  });
+  it("labels tool activity as Using Tool on the card and in its details", () => {
+    const fixture = TestBed.createComponent(AppComponent);
+    fixture.detectChanges();
+    const store = TestBed.inject(AgentStoreService);
+    store.setRoster(people);
+    store.merge({
+      agent_id: "01",
+      runtime_id: "tool-thread",
+      workspace: "project",
+      status: "tool",
+      current_task: "Using exec",
+      turn_count: 1,
+      ts: "2026-01-01T00:00:00Z",
+    });
+    fixture.detectChanges();
+    const card = fixture.nativeElement.querySelector(".card");
+    expect(card.querySelector(".state-line").textContent).toContain("Using Tool");
+    card.querySelector(".card-open").click();
+    fixture.detectChanges();
+    expect(fixture.nativeElement.querySelector('[role="dialog"] .runtime-grid').textContent)
+      .toContain("Using Tool");
   });
   it("shows only actual agent information on cards and keeps character specialties in details", () => {
     const fixture = TestBed.createComponent(AppComponent);

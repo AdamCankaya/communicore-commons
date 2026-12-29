@@ -62,6 +62,8 @@ describe("AgentVisibilityService", () => {
 });
 
 describe("AgentVisibilityComponent", () => {
+  beforeEach(() => localStorage.clear());
+
   it("renders accessible per-project modes and checkboxes", () => {
     const fixture = TestBed.createComponent(AgentVisibilityComponent);
     fixture.componentRef.setInput("projects", [{
@@ -70,7 +72,7 @@ describe("AgentVisibilityComponent", () => {
     }]);
     fixture.componentRef.setInput("agents", [{
       runtime_id: "thread-1", agent_id: "01", workspace: "Orchard",
-      status: "thinking", current_task: "", turn_count: 1, ts: "",
+      status: "tool", current_task: "", turn_count: 1, ts: "",
       thread_title: "Build the orchard dashboard",
     }]);
     fixture.componentRef.setInput("projectFilter", "all");
@@ -86,10 +88,16 @@ describe("AgentVisibilityComponent", () => {
       .find((radio: any) => radio.value === "selected") as HTMLInputElement;
     mode.click();
     fixture.detectChanges();
+    expect(fixture.nativeElement.textContent).toContain("Using Tool");
     expect(fixture.nativeElement.textContent).toContain("Build the orchard dashboard");
     const checkbox = fixture.nativeElement.querySelector('input[type="checkbox"]') as HTMLInputElement;
     checkbox.click();
     fixture.detectChanges();
     expect(checkbox.checked).toBe(true);
+    fixture.componentRef.setInput("agents", [
+      { ...fixture.componentInstance.agents()[0], status: "stale" },
+    ]);
+    fixture.detectChanges();
+    expect(fixture.nativeElement.textContent).toContain("Idle");
   });
 });

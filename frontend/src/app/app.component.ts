@@ -18,12 +18,11 @@ import {
 import { Live, Persona, Project, WorkspacesPayload, statusLabel } from "./models";
 import { AgentVisibilityComponent, AgentVisibilityService } from "./agent-visibility";
 import { CharacterLibraryComponent } from "./character-library";
-import { RosterPicker } from "./roster-picker";
 
 @Component({
   selector: "cc-root",
   standalone: true,
-  imports: [DatePipe, CharacterLibraryComponent, RosterPicker, AgentVisibilityComponent],
+  imports: [DatePipe, CharacterLibraryComponent, AgentVisibilityComponent],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
     <header class="topbar">
@@ -52,7 +51,7 @@ import { RosterPicker } from "./roster-picker";
           <span class="summary-number">{{
             rows().length.toString().padStart(2, "0")
           }}</span><span class="summary-label"
-            >{{ hasLiveProjects() ? "AGENTS" : "CHARACTERS" }}<br />{{ hasLiveProjects() ? "ON DISPLAY" : "IN THE ROSTER" }}</span
+            >{{ hasLiveProjects() ? "AGENTS" : "CHARACTERS" }}<br />{{ hasLiveProjects() ? "ON DISPLAY" : "IN THE DEMO" }}</span
           >
         </div>
       </section>
@@ -79,11 +78,6 @@ import { RosterPicker } from "./roster-picker";
             <button class="connect-button" (click)="showConnectHelp.set(!showConnectHelp())">Connect My Agents</button>
           }
         </div>
-        <cc-roster-picker />
-        <button class="quiet-button" (click)="reload()" [disabled]="busy()">
-          {{ busy() ? "Refreshing…" : "Reload roster" }}
-          <span aria-hidden="true">↻</span>
-        </button>
       </section>
       @if (workspacePayload()?.replay && showConnectHelp()) {
         <section class="connect-help" aria-label="Connect your agents">
@@ -222,6 +216,7 @@ import { RosterPicker } from "./roster-picker";
                   <span class="agent-identity">{{ identity }}</span>
                 }
               }
+              @if (entry.live?.ambiguous) { <span class="assignment-note">Match needs review</span> }
               <span class="state-line"
                 ><span class="state-icon" aria-hidden="true"
                   ><svg viewBox="0 0 16 16">
@@ -330,22 +325,36 @@ import { RosterPicker } from "./roster-picker";
           </div>
         </div>
         <div class="drawer-section">
-          <label class="eyebrow" for="assign">ASSIGN A CHARACTER</label>
-          <div class="assign-row">
-            <select
-              id="assign"
-              [value]="item.persona.id"
-              (change)="rebind(item, $any($event.target).value, $event)"
-              [disabled]="!item.live"
-            >
-              <option [value]="item.persona.id">{{ item.persona.name }}</option>
-              @for (p of alternatives(item.persona, item.live?.workspace ?? item.workspace); track p.id) {
-                <option [value]="p.id">{{ assignmentLabel(p, item.live?.workspace ?? item.workspace) }}</option>
-              }</select
-            ><span class="assignment-note"
-              >Manual binding follows this agent in <span [attr.title]="item.workspace">{{ item.workspace ? projectName(item.workspace) : "this project" }}</span>. You can swap with a worker or an inactive conversation.</span
-            >
-          </div>
+          <div class="eyebrow">ASSIGN A CHARACTER</div>
+          @if (item.live; as agent) {
+            <p class="assignment-note">Saved for this agent in <span [attr.title]="agent.workspace">{{ projectName(agent.workspace) }}</span>.</p>
+            @if (agent.ambiguous) {
+              <p class="binding-error">Multiple matches or the character is already in use. Choose a character below.</p>
+            }
+            <div class="assign-row">
+              <input type="search" aria-label="Search available characters" placeholder="Find a character"
+                [value]="pickerSearch()" (input)="pickerSearch.set($any($event.target).value)" />
+              <select aria-label="Character theme" [value]="pickerTheme()" (change)="pickerTheme.set($any($event.target).value)">
+                <option value="">All themes</option>
+                @for (theme of pickerThemes(); track theme) { <option [value]="theme">{{ theme }}</option> }
+              </select>
+            </div>
+            <div class="portrait-picker">
+              @for (person of pickerChoices(); track person.id) {
+                <button type="button" [title]="assignmentLabel(person, agent.workspace)"
+                  [attr.aria-label]="'Assign ' + person.name + ' from ' + (person.theme || 'Custom')"
+                  (click)="rebind(item, person.id)">
+                  <img [src]="avatar(person)" alt="" /><span>{{ person.name }}</span>
+                  <small>{{ person.theme }}</small>
+                </button>
+              } @empty { <p>No available characters match.</p> }
+            </div>
+            @if (!workspacePayload()?.replay) {
+              <button type="button" class="quiet-button automatic-binding" (click)="rebind(item, '')">Reset to automatic</button>
+            }
+          } @else {
+            <p class="assignment-note">Choose an agent with activity to assign a character.</p>
+          }
           @if (bindingError()) { <p class="binding-error" role="alert">{{ bindingError() }}</p> }
         </div>
         <div class="drawer-section recent">
@@ -451,7 +460,8 @@ export class AppComponent implements OnInit {
     const persona = scoped?.find(p => p.id === id) ?? this.store.personas().find(p => p.id === id) ?? item.persona;
     return { persona, live: latest ?? item.live, workspace: projectName };
   });
-  readonly busy = signal(false);
+  readonly pickerSearch = signal("");
+  readonly pickerTheme = signal("");
   readonly warning = signal("");
   readonly announcement = signal("");
   readonly errorAnnouncement = signal("");
@@ -527,6 +537,16 @@ export class AppComponent implements OnInit {
     return agent.thread_title || agent.agent_nickname ||
       (agent.is_subagent ? "Worker " : "Conversation ") + agent.runtime_id.slice(-8);
   }
+  unassigned(item: Live): Persona {
+    return {
+      id: item.agent_id,
+      name: item.agent_nickname || this.conversationName(item),
+      avatar: "/media/" + encodeURIComponent(item.agent_id),
+      personality: "Unassigned agent",
+      background: "Choose a character below or use a matching team alias.",
+      role_tags: [],
+    };
+  }
   readonly rows = computed(() => {
     const payload = this.workspacePayload();
     let a: Array<{ persona: Persona; live?: Live; workspace?: string }>;
@@ -536,20 +556,15 @@ export class AppComponent implements OnInit {
         if (this.workspaceFilter() !== "all" && this.workspaceFilter() !== project.label) return [];
         if (!payload.replay) {
           return allLive.filter(item => item.workspace === project.label && this.visibility.visible(item, project)).map(item => ({
-            persona: project.personas.find(person => person.id === item.agent_id) ?? {
-              id: item.agent_id,
-              name: item.agent_nickname || (item.is_subagent ? "Worker " : "Thread ") + item.agent_id,
-              avatar: "/media/" + encodeURIComponent(item.agent_id),
-              personality: item.is_subagent ? "Agent worker" : "Agent thread",
-              background: "This agent has no roster character assigned yet.",
-              role_tags: [],
-            },
+            persona: project.personas.find(person => person.id === item.agent_id) ?? this.unassigned(item),
             live: item,
             workspace: project.label,
           }));
         }
         const known = new Set(project.personas.map(p => p.id));
-        const rows = project.personas.map(persona => ({
+        const demoIds = payload.library?.teams.find(team => team.id === project.roster)?.members.map(member => member.id);
+        const rows = project.personas.filter(person => !demoIds || demoIds.includes(person.id) ||
+          allLive.some(agent => agent.workspace === project.label && agent.agent_id === person.id)).map(persona => ({
           persona,
           workspace: project.label,
           live: allLive.find(item => item.workspace === project.label && item.agent_id === persona.id),
@@ -652,6 +667,9 @@ export class AppComponent implements OnInit {
   }
   open(p: Persona, l: Live | undefined, e: Event, workspace?: string): void {
     this.priorFocus = e.currentTarget as HTMLElement;
+    this.pickerSearch.set("");
+    this.pickerTheme.set("");
+    this.bindingError.set("");
     this.store.select(p.id);
     this.drawer.set({ persona: p, live: l, workspace });
     this.selectedRuntime.set(l?.runtime_id ?? null);
@@ -689,42 +707,34 @@ export class AppComponent implements OnInit {
       first.focus();
     }
   }
-  reload(): void {
-    this.errorAnnouncement.set("");
-    this.busy.set(true);
-    this.api.reload().subscribe({
-      next: (r) => {
-        this.store.setRoster(r);
-        this.busy.set(false);
-        this.announcement.set("Roster reloaded.");
-      },
-      error: () => {
-        this.busy.set(false);
-        this.errorAnnouncement.set(
-          "Roster reload failed. Check diagnostics and try again.",
-        );
-      },
-    });
-  }
-  rebind(item: { persona: Persona; live?: Live }, id: string, event?: Event): void {
+  readonly pickerThemes = computed(() =>
+    Array.from(new Set(this.library().characters.map(p => p.theme || "Custom"))).sort());
+  readonly pickerChoices = computed(() => {
+    const view = this.drawerView();
+    if (!view?.live) return [];
+    const search = this.pickerSearch().trim().toLowerCase();
+    return this.alternatives(view.persona, view.live.workspace).filter(person =>
+      (!this.pickerTheme() || (person.theme || "Custom") === this.pickerTheme()) &&
+      person.name.toLowerCase().includes(search));
+  });
+  rebind(item: { persona: Persona; live?: Live }, id: string): void {
     this.errorAnnouncement.set("");
     this.bindingError.set("");
     if (!item.live) return;
     this.api.rebind(item.live, id).subscribe({
       next: (live) => {
-        this.store.merge(live);
+        this.store.merge({...live, ambiguous: !!live.ambiguous});
         const workspace = item.live?.workspace;
-        const p = this.projects().find(project => project.label === workspace)?.personas.find(person => person.id === id)
-          ?? this.store.personas().find((x) => x.id === id);
-        if (p) this.drawer.set({ persona: p, live, workspace });
-        this.announcement.set(`Character reassigned to ${p?.name ?? id}.`);
+        const p = this.projects().find(project => project.label === workspace)?.personas.find(person => person.id === live.agent_id)
+          ?? this.unassigned(live);
+        this.drawer.set({ persona: p, live, workspace });
+        this.announcement.set(id ? "Character reassigned to " + p.name : "Automatic matching restored.");
       },
       error: () => {
         this.bindingError.set("That character could not be assigned. Choose another character and try again.");
         this.errorAnnouncement.set(
           "Character reassignment failed. The character may already be assigned.",
         );
-        if (event?.target instanceof HTMLSelectElement) event.target.value = item.persona.id;
       },
     });
   }

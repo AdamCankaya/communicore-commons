@@ -1,5 +1,5 @@
 import { ChangeDetectionStrategy, Component, Injectable, computed, inject, input, signal } from "@angular/core";
-import { Live, Project } from "./models";
+import { Live, Project, statusLabel } from "./models";
 import { projectDisplayName } from "./project-label";
 
 export type AgentVisibilityMode = "ide" | "selected" | "all";
@@ -58,7 +58,7 @@ const STORAGE_KEY = "communicore.agent-visibility.v1";
                           (change)="setSelected(project, agent, $any($event.target).checked)" />
                         <span>{{ agentLabel(agent, project) }}</span>
                         @if (agent.is_subagent) { <small>Worker</small> }
-                        <small>{{ agent.status === "stale" ? "Idle" : agent.status }}</small>
+                        <small>{{ statusLabel(agent.status) }}</small>
                       </label>
                     </li>
                   } @empty {
@@ -94,6 +94,7 @@ const STORAGE_KEY = "communicore.agent-visibility.v1";
   `],
 })
 export class AgentVisibilityComponent {
+  readonly statusLabel = statusLabel;
   readonly projects = input.required<Project[]>();
   readonly agents = input.required<Live[]>();
   readonly projectFilter = input.required<string>();

@@ -3,20 +3,9 @@ import { HttpClient } from "@angular/common/http";
 import { Observable, Subject, timer } from "rxjs";
 import { Live, Persona, WorkspacesPayload } from "./models";
 
-export type RosterId = "classic" | "pavilion" | "basil" | "custom";
-export type RosterSelection = { active: RosterId; choices: RosterId[] };
-
 @Injectable({ providedIn: "root" })
 export class RosterConfigService {
   constructor(private http: HttpClient) {}
-  selection(): Observable<RosterSelection> {
-    return this.http.get<RosterSelection>("/api/roster/active");
-  }
-  activate(roster: RosterId): Observable<Persona[]> {
-    return this.http.put<Persona[]>("/api/roster/active", { roster }, {
-      headers: { "X-CommuniCore": "1" },
-    });
-  }
   roster(): Observable<Persona[]> {
     return this.http.get<Persona[]>("/api/roster");
   }
@@ -55,17 +44,10 @@ export class RosterConfigService {
       headers: { "X-CommuniCore": "1" },
     });
   }
-  reload(): Observable<Persona[]> {
-    return this.http.put<Persona[]>(
-      "/api/roster/reload",
-      {},
-      { headers: { "X-CommuniCore": "1" } },
-    );
-  }
   rebind(agent: Live, id: string): Observable<Live> {
     return this.http.post<Live>(
       `/api/bindings/${encodeURIComponent(agent.runtime_id)}`,
-      { workspace: agent.workspace, agent_id: id },
+      { workspace: agent.workspace, ...(id ? {agent_id: id} : {automatic: true}) },
       { headers: { "X-CommuniCore": "1" } },
     );
   }

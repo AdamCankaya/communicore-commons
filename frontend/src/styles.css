@@ -544,3 +544,17 @@ main { width: min(1440px, 100%); margin: 0 auto; padding: 0 clamp(22px, 5vw, 70p
 .team-chips button { max-width: 100%; overflow-wrap: anywhere; padding: 6px 10px; border-radius: 16px;
   background: #133452; border: 1px solid #4bb7ae; color: #a4f2df; cursor: pointer; font: 12px var(--mono) }
 @media (max-width: 760px) { .team-chips { justify-content: start } }
+
+.assign-row input { min-width: 0; flex: 1 1 145px; padding: 10px; color: #fff1ce; font: 13px var(--mono);
+  background: #102348; border: 1px solid #8190ad; border-radius: 6px }
+.assign-row input::placeholder { color: #c7cde3 }
+.assign-row select { flex: 1 1 128px; width: auto }
+.portrait-picker { display: grid; grid-template-columns: repeat(auto-fill, minmax(86px, 1fr)); gap: 8px;
+  max-height: 310px; overflow: auto; margin: 12px 0; padding: 4px }
+.portrait-picker button { display: grid; align-content: start; justify-items: center; gap: 5px; min-width: 0;
+  padding: 9px 4px; border: 1px solid #56678b; border-radius: 4px 13px; cursor: pointer;
+  background: #182d53; color: #fff1ce; font: 600 13px "Space Grotesk", sans-serif; overflow-wrap: anywhere }
+.portrait-picker button:hover { border-color: #f0c86b; background: #233c68 }
+.portrait-picker img { width: 58px; height: 58px; border: 1px solid #f0c86b; border-radius: 50%; object-fit: cover }
+.portrait-picker small { color: #99e2d6; font: 10px var(--mono) }
+.automatic-binding { margin-top: 6px }

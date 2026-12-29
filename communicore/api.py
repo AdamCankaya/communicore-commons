@@ -145,6 +145,12 @@ def create_app(config, directory: Path, demo=False):
             broadcast(event)
 
 
+    def demo_event(item):
+        # Use the fictional fixture slot to select a name without exposing live settings.
+        member = next((p for p in profiles[active][0] if p["id"] == item.get("agent_id")), None)
+        return dict(item, workspace=str(config.workspaces[0]), ts=datetime.now(UTC).isoformat(),
+                    agent_nickname=member["name"] if member else "")
+
     async def watch():
         nonlocal watcher_error, stamp, library_warning
         events = list(replay(FIXTURE)) if demo else []
@@ -155,8 +161,7 @@ def create_app(config, directory: Path, demo=False):
             try:
                 if demo:
                     item = events[index % len(events)]
-                    engine.ingest(dict(item, workspace=str(config.workspaces[0]),
-                                       ts=datetime.now(UTC).isoformat()))
+                    engine.ingest(demo_event(item))
                     index += 1
                 else:
                     now = asyncio.get_running_loop().time()
@@ -193,8 +198,7 @@ def create_app(config, directory: Path, demo=False):
         if demo:
             events = list(replay(FIXTURE))
             if events:
-                engine.ingest(dict(events[0], workspace=str(config.workspaces[0]),
-                                   ts=datetime.now(UTC).isoformat()))
+                engine.ingest(demo_event(events[0]))
         worker = asyncio.create_task(watch())
         try:
             yield
@@ -319,8 +323,6 @@ def create_app(config, directory: Path, demo=False):
 
     def project_people(root):
         key = overrides.get(root, active)
-        if demo:
-            return profiles[key][0]
         aliases = {}
         selected = assigned_teams(root)
         for team in library.teams(profiles):
