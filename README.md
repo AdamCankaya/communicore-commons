@@ -1,6 +1,6 @@
 # CommuniCore Commons
 
-**0.3-alpha** · [Changelog](CHANGELOG.md) · [Roadmap](docs/onboarding-roadmap.md) · [MIT License](LICENSE)
+**0.4-alpha-SNAPSHOT** · [Changelog](CHANGELOG.md) · [Roadmap](docs/onboarding-roadmap.md) · [MIT License](LICENSE)
 
 Watch your Codex threads work side by side on a local dashboard. Each card shows an agent represented by a character. Open it to see the task, turn count and recent redacted activity. A single Character Library groups characters by theme, and reusable teams help match recurring agents automatically.
 
@@ -224,4 +224,4 @@ See [architecture and desktop packaging](docs/architecture.md), [REST, SSE and h
 
 ### Build a release archive
 
-From a trusted checkout with the project dependencies installed, run `.venv\Scripts\python.exe -m tools.release` on Windows or `.venv/bin/python -m tools.release` on macOS or Linux. The command packages Git-tracked files and the compiled dashboard into `dist/CommuniCore-0.3-alpha.zip`. Review tracked files before distributing the archive.
+From a trusted checkout with the project dependencies installed, run `.venv\Scripts\python.exe -m tools.release` on Windows or `.venv/bin/python -m tools.release` on macOS or Linux. The command packages Git-tracked files and the compiled dashboard into `dist/CommuniCore-0.4-alpha-SNAPSHOT.zip`. Review tracked files before distributing the archive.

@@ -8,7 +8,7 @@ from communicore.launcher import ROOT, WEB, build
 def main():
     build()
     tracked = subprocess.check_output(["git", "ls-files", "-z"], cwd=ROOT).decode().split("\0")
-    name = "CommuniCore-0.3-alpha"
+    name = "CommuniCore-0.4-alpha-SNAPSHOT"
     target = ROOT / "dist" / f"{name}.zip"
     target.parent.mkdir(exist_ok=True)
     with ZipFile(target, "w", compression=ZIP_DEFLATED) as archive:

@@ -1,5 +1,7 @@
 # CommuniCore Commons changelog
 
+## 0.4-alpha-SNAPSHOT (unreleased)
+
 ## 0.3-alpha (2026-12-28)
 
 - Added status-driven portrait animations to live and demo cards, including one-time completion and error effects. Existing characters and custom portraits work without new artwork.
