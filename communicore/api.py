@@ -265,19 +265,20 @@ def create_app(config, directory: Path, demo=False):
                         "Content-Security-Policy": "default-src 'none'; sandbox"})
 
     @app.get("/api/library")
-    async def catalog():
-        return {"characters": public_members(library.characters(profiles))}
+    def catalog():
+        return {"characters": public_members(library.characters(profiles)),
+                "teams": library.teams(profiles)}
 
     @app.post("/api/library")
     async def edit_library(request: Request):
         nonlocal stamp
         data = await body(request, limit=3 * 1024 * 1024)
-        if data.get("action") != "character":
+        if data.get("action") not in ("character", "team", "delete-team"):
             raise HTTPException(422, "Unknown library action.")
         try:
             library.mutate(data, profiles)
         except (ValueError, TypeError, KeyError, AttributeError, OSError):
-            raise HTTPException(422, "Check the character and portrait fields.") from None
+            raise HTTPException(422, "Check the character, portrait or team fields. Built-in teams cannot be modified.") from None
         if not demo:
             stamp = source_stamp()
         install_profiles(profiles)
@@ -320,7 +321,7 @@ def create_app(config, directory: Path, demo=False):
             projects.append(dict(id=project_id(root), label=label, roster=key, inherits=root not in overrides,
                                  active=count, available=True if demo else root.is_dir(),
                                  personas=public_members(profiles[key][0])))
-        return dict(projects=projects, library={"characters": public_members(library.characters(profiles))},
+        return dict(projects=projects, library=catalog(),
                     choices=list(choices), default_roster=active,
                     replay=demo, demo=demo)
 

@@ -115,3 +115,22 @@ def test_library_characters_and_local_edits(tmp_path):
         assert client.get(url).json()["characters"][-1]["id"] == person["id"]
     with dashboard(source, demo=True) as client:
         assert len(client.get(url).json()["characters"]) == 24
+
+
+def test_teams_use_members_from_any_theme(tmp_path):
+    source, _, _ = setup_projects(tmp_path)
+    with dashboard(source) as client:
+        url = "/api/library"
+        teams = client.get(url).json()["teams"]
+        assert {team["id"] for team in teams} == {"classic", "basil", "pavilion"}
+        members = [t["members"][0] for t in teams]
+        data = dict(action="team", name="Three themes", members=members)
+        result = client.post(url, json=data, headers=HEADERS).json()
+        custom = result["library"]["teams"][-1]
+        assert custom["members"] == members
+        data.update(id=custom["id"], name="Renamed")
+        assert client.post(url, json=data, headers=HEADERS).is_success
+        assert client.get(url).json()["teams"][-1]["name"] == "Renamed"
+        for identifier, status in [("basil", 422), (custom["id"], 200)]:
+            assert client.post(url, json={"action": "delete-team", "id": identifier},
+                               headers=HEADERS).status_code == status
