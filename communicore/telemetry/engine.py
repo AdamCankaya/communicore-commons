@@ -10,6 +10,7 @@ from pathlib import Path
 from typing import Callable, Iterator
 
 from communicore.redaction import redact
+from .prompt_profile import infer_profile
 from .session_titles import SessionTitles, session_index_for
 
 
@@ -382,6 +383,16 @@ class Engine:
             event["agent_nickname"] = nickname
         if role:
             event["agent_role"] = role
+        # Keep the tool's name separate from its arguments and output. This is
+        # useful as evidence of recent work, but does not imply a capability.
+        tool_name = raw.get("tool_name") or raw.get("tool")
+        if status == "tool" and isinstance(tool_name, str) and len(tool_name) <= 80:
+            tool_name = redact(tool_name.strip(), redact_env=getattr(self.config, "redact_env", True),
+                               redact_paths=getattr(self.config, "redact_paths", True), max_chars=80)
+            if tool_name and all(c.isalnum() or c in "-_." for c in tool_name):
+                event["tool"] = tool_name
+                if task == "Using a tool":
+                    event["current_task"] = "Using " + tool_name
         event["is_subagent"] = _is_subagent(raw)
         if isinstance(raw.get("ide_open"), bool):
             event["ide_open"] = raw["ide_open"]
@@ -393,20 +404,22 @@ class Engine:
             event["ambiguous"] = True
         permission = raw.get("read_only")
         event["read_only"] = permission if status != "stale" and isinstance(permission, bool) else None
-        detail = raw.get("detail") or raw.get("tool_name") or raw.get("event") or ""
+        detail = raw.get("detail") or raw.get("event") or ""
         detail = redact(detail, redact_env=getattr(self.config, "redact_env", True), redact_paths=getattr(self.config, "redact_paths", True), max_chars=400)
         if detail:
             event["detail"] = detail
         return event
 
-    def ingest(self, raw: dict) -> dict | None:
+    def ingest(self, raw: dict, *, prompt_profile=None) -> dict | None:
         event = self._normalize(raw)
         if event is None:
             return None
         key = (event["workspace"], event["runtime_id"])
         old = self._states.get(key)
+        if prompt_profile:
+            event["prompt_profile"] = prompt_profile
         if old:
-            for field in ("thread_title", "ide_open"):
+            for field in ("thread_title", "ide_open", "prompt_profile"):
                 if field in old and field not in event:
                     event[field] = old[field]
             for field in ("agent_nickname", "agent_role"):
@@ -630,7 +643,7 @@ class Engine:
                     if offset:
                         with path.open("rb") as stream:
                             if offset != stat.st_size:
-                                self._parse_line(path, stream.readline(2**20 + 1), metadata_only=True)
+                                self._read_session_header(path, stream)
                             stream.seek(offset - 1)
                             if stream.read(1) != b"\n":
                                 self._skip_partial.add(path)
@@ -641,11 +654,15 @@ class Engine:
                     continue
                 with path.open("rb") as stream:
                     if offset and path not in self._sessions:
-                        self._parse_line(path, stream.readline(2**20 + 1), metadata_only=True)
+                        self._read_session_header(path, stream)
                     stream.seek(offset)
                     while stream.tell() - offset < 2**20:
                         start = stream.tell()
                         line = stream.readline(2**20 + 1)
+                        if len(line) > 2**20:
+                            # A skipped record may be the original prompt. Do not
+                            # infer an assignment from a later message.
+                            self._sessions.get(path, {}).setdefault("prompt_profile", {})
                         if not line.endswith(b"\n"):
                             if len(line) > 2**20:
                                 self._skip_partial.add(path)
@@ -663,6 +680,58 @@ class Engine:
             self.refresh_title_matches()
         return count
 
+    def _read_session_header(self, path, stream):
+        """Recover first-prompt labels before tailing. Never replay older activity."""
+        self._parse_line(path, stream.readline(2**20 + 1), metadata_only=True)
+        meta = self._sessions.get(path)
+        if not meta or not meta.get("cwd"):
+            return
+        cwd = Path(meta["cwd"])
+        if not cwd.is_absolute() or self._project_for(cwd.resolve()) is None:
+            return
+        limit = stream.tell() + 256 * 1024
+        while stream.tell() < limit:
+            line = stream.readline(limit - stream.tell())
+            if not line.endswith(b"\n"):
+                break
+            try:
+                record = json.loads(line)
+            except (ValueError, RecursionError):
+                break
+            if not isinstance(record, dict) or record.get("type") == "session_meta":
+                break
+            if self._oversized_prompt(record, line):
+                break
+            self._capture_prompt(meta, record)
+            if "prompt_profile" in meta:
+                return
+        # A later message in the tail cannot establish the original assignment.
+        meta["prompt_profile"] = {}
+
+    @staticmethod
+    def _oversized_prompt(record, line):
+        payload = record.get("payload")
+        return (len(line) > 65536 and record.get("type") == "event_msg"
+                and isinstance(payload, dict) and payload.get("type") == "user_message")
+
+    @staticmethod
+    def _capture_prompt(meta, record):
+        if "prompt_profile" in meta:
+            return
+        payload = record.get("payload")
+        if not isinstance(payload, dict):
+            return
+        kind = record.get("type")
+        if kind == "turn_context" and ("original_prompt" in payload or "user_prompt" in payload):
+            message = payload.get("original_prompt", payload.get("user_prompt"))
+        elif kind == "event_msg" and payload.get("type") == "user_message":
+            message = payload.get("message")
+        elif kind == "event_msg" and payload.get("type") in {"task_complete", "task_failed", "turn_aborted"}:
+            message = None
+        else:
+            return
+        meta["prompt_profile"] = infer_profile(message[:8192]) if isinstance(message, str) else {}
+
     def _parse_line(self, path, line, metadata_only=False):
         if not line.endswith(b"\n") or len(line) > 2**20:
             return 0
@@ -674,15 +743,21 @@ class Engine:
                 self._sessions.pop(path, None)
                 self._decode_rollout(path, raw)
                 return 0
-            if metadata_only or (len(line) > 65536 and raw.get("type") != "turn_context"):
+            if metadata_only:
                 return 0
+            if len(line) > 65536 and raw.get("type") != "turn_context":
+                if self._oversized_prompt(raw, line):
+                    self._sessions.get(path, {}).setdefault("prompt_profile", {})
+                return 0
+            profile = None
             if "runtime_id" in raw and "workspace" in raw and "status" in raw:
                 event = {k: raw[k] for k in ("runtime_id", "workspace", "status", "current_task",
-                                             "turn_count", "ts", "tool_name", "read_only", "ide_open",
+                                             "turn_count", "ts", "tool_name", "tool", "read_only", "ide_open",
                                              "is_subagent", "thread_title") if k in raw}
             else:
                 event = self._decode_rollout(path, raw)
-            return int(bool(event and self.ingest(event)))
+                profile = self._sessions.get(path, {}).get("prompt_profile")
+            return int(bool(event and self.ingest(event, prompt_profile=profile)))
         except (ValueError, TypeError, RecursionError, OSError, OverflowError, AttributeError):
             return 0
 
@@ -732,6 +807,7 @@ class Engine:
         if project is None:
             return None
         root = project
+        self._capture_prompt(meta, record)
         if kind == "turn_context":
             # Permission changes do not count as activity or extend the heartbeat.
             turn = payload.get("turn_id")
@@ -746,7 +822,7 @@ class Engine:
             return None
         event_kind = payload.get("type") if kind in {"event_msg", "response_item"} else kind
         event_kind = str(event_kind or "")
-        status, task, detail = None, "", ""
+        status, task, detail, tool_name = None, "", "", ""
         if event_kind == "task_started":
             turn = payload.get("turn_id")
             if turn and turn == meta.get("turn_id"):
@@ -767,8 +843,10 @@ class Engine:
             status = "thinking"
         elif event_kind in {"custom_tool_call", "function_call"}:
             status = "tool"
-            detail = str(payload.get("name") or payload.get("tool") or "Tool call")
-            task = "Using " + detail
+            candidate = payload.get("name") or payload.get("tool")
+            if isinstance(candidate, str):
+                tool_name = candidate
+            task = "Using a tool"
         elif event_kind.endswith("_output") or event_kind in {"item_completed", "raw_response_completed"}:
             # Output bodies, model text, and reasoning are intentionally discarded.
             status = "thinking"
@@ -783,6 +861,7 @@ class Engine:
                 "read_only": meta.get("read_only"),
                 "_canonical_workspace": str(root), "workspace": str(root), "status": status,
                 "current_task": task, "turn_count": meta["turns"], "detail": detail,
+                "tool_name": tool_name,
                 "agent_nickname": meta.get("agent_nickname", ""),
                 "agent_role": meta.get("agent_role", ""),
                 "ts": record.get("timestamp") or _now()}

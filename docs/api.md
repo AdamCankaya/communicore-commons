@@ -13,7 +13,7 @@ The default origin is `http://127.0.0.1:4747`. Use the configured host and port 
 | GET /api/library | Themed characters and built-in and custom teams. Team members include configured aliases. Portraits use local image URLs |
 | POST /api/library | Create or edit a custom character, create or edit a custom team, delete a custom team, or assign team IDs to a project. Browser mutation header required |
 | GET /api/portraits/{character_id} | Character image bytes with ETag |
-| GET /api/agents | Latest states with bounded history and `is_subagent` |
+| GET /api/agents | Latest states with bounded history, `is_subagent`, optional `prompt_profile` and tool event names in `tool` |
 | GET /api/events | Same-origin server-sent event stream |
 | POST /api/ingest | Bearer-authenticated normalized event, returns sanitized state |
 | POST /api/bindings/{runtime_id} | Send `workspace` and `agent_id` for manual assignment. Send `automatic: true` to clear the manual choice and rerun matching |

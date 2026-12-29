@@ -291,21 +291,40 @@ import { MotionPickerComponent, MotionPreference } from "./motion-preference";
             [alt]="item.persona.name + ' avatar'"
           />
           <div>
-            <span class="eyebrow">CHARACTER PROFILE</span>
+            <span class="eyebrow">{{ workspacePayload()?.replay ? "CHARACTER PROFILE" : "LIVE AGENT" }}</span>
             <h2 id="drawer-title">{{ item.persona.name }}</h2>
-            @if (item.persona.role_tags.length) {
+            @if (workspacePayload()?.replay && item.persona.role_tags.length) {
               <span class="role">Specialties · {{ item.persona.role_tags.join(" · ") }}</span>
             }
           </div>
         </div>
-        <div class="drawer-section">
-          <div class="eyebrow">PERSONALITY</div>
-          <p>{{ item.persona.personality || "No personality added." }}</p>
-        </div>
-        <div class="drawer-section">
-          <div class="eyebrow">BACKSTORY</div>
-          <p>{{ item.persona.background || "No backstory added." }}</p>
-        </div>
+        @if (workspacePayload()?.replay) {
+          <div class="drawer-section">
+            <div class="eyebrow">PERSONALITY</div>
+            <p>{{ item.persona.personality || "No personality added." }}</p>
+          </div>
+          <div class="drawer-section">
+            <div class="eyebrow">BACKSTORY</div>
+            <p>{{ item.persona.background || "No backstory added." }}</p>
+          </div>
+        } @else {
+          <div class="drawer-section">
+            <div class="eyebrow">AGENT CAPABILITIES</div>
+            <p>Codex role · {{ item.live?.agent_role || "Not reported" }}</p>
+            <p>File access · {{ item.live?.read_only === true ? "READ ONLY" : item.live?.read_only === false ? "Writable sandbox" : "Not reported" }}</p>
+            <p>Recently used tools · {{ item.tools || "None observed" }}</p>
+          </div>
+          <div class="drawer-section">
+            <div class="eyebrow">INFERRED FROM FIRST PROMPT</div>
+            @if (item.live?.prompt_profile; as profile) {
+              @if (profile.roles?.length) { <p>Requested role · {{ profile.roles?.join(" · ") }}</p> }
+              @if (profile.specialties?.length) { <p>Specialties · {{ profile.specialties?.join(" · ") }}</p> }
+              @if (profile.characteristics?.length) { <p>Traits · {{ profile.characteristics?.join(" · ") }}</p> }
+            } @else {
+              <p>No role or specialties identified.</p>
+            }
+          </div>
+        }
         <div class="drawer-section">
           <div class="eyebrow">CURRENT TASK</div>
           <p>{{ displayStatus(item.live) === "idle" ? "Waiting for activity" : item.live?.current_task || "Waiting for the next turn." }}</p>
@@ -323,8 +342,8 @@ import { MotionPickerComponent, MotionPreference } from "./motion-preference";
             }}</b
             ><span>TURN COUNT</span><b>{{ item.live?.turn_count ?? 0 }}</b>
             @if (item.live?.agent_nickname) { <span>CODEX NAME</span><b>{{ item.live?.agent_nickname }}</b> }
-            @if (item.live?.read_only === true) { <span>PERMISSIONS</span><b>READ ONLY</b> }
-            @if (item.live?.agent_role) { <span>CODEX ROLE</span><b>{{ item.live?.agent_role }}</b> }
+            @if (workspacePayload()?.replay && item.live?.read_only === true) { <span>PERMISSIONS</span><b>READ ONLY</b> }
+            @if (workspacePayload()?.replay && item.live?.agent_role) { <span>CODEX ROLE</span><b>{{ item.live?.agent_role }}</b> }
           </div>
         </div>
         <div class="drawer-section">
@@ -466,7 +485,9 @@ export class AppComponent implements OnInit {
       ? this.projects().find(p => p.label === projectName)?.personas
       : undefined;
     const persona = scoped?.find(p => p.id === id) ?? this.store.personas().find(p => p.id === id) ?? item.persona;
-    return { persona, live: latest ?? item.live, workspace: projectName };
+    const live = latest ?? item.live;
+    const tools = new Set(live?.history?.map(event => event.tool).filter(Boolean).reverse());
+    return { persona, live, workspace: projectName, tools: [...tools].slice(0, 6).join(" · ") };
   });
   readonly pickerSearch = signal("");
   readonly pickerTheme = signal("");

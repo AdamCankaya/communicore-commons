@@ -54,6 +54,21 @@ describe("Commons dashboard", () => {
       ],
     }),
   );
+  it("keeps distinct tool calls at the same timestamp and clears the active tool", () => {
+    const store = TestBed.inject(AgentStoreService);
+    const item = {
+      workspace: "project", runtime_id: "worker", agent_id: "01",
+      ts: "2026-01-01T00:00:00Z", turn_count: 1, current_task: "Inspect",
+    };
+    for (const tool of ["search", "shell", "shell"]) {
+      store.merge({ ...item, status: "tool", tool });
+    }
+    store.merge({ ...item, status: "thinking" });
+    const live = store.live()["project:worker"];
+    expect(live.tool).toBeUndefined();
+    expect(live.history?.map(event => event.tool)).toEqual(["search", "shell", undefined]);
+  });
+
   it("keeps sprite, custom URL and versioned fallback resolution on animated cards", () => {
     const fixture = TestBed.createComponent(AppComponent);
     fixture.detectChanges();
@@ -201,7 +216,7 @@ describe("Commons dashboard", () => {
     expect(fixture.nativeElement.querySelector('[role="dialog"] .runtime-grid').textContent)
       .toContain("Using Tool");
   });
-  it("shows only actual agent information on cards and keeps character specialties in details", () => {
+  it("separates reported capabilities and prompt traits from the demo biography", () => {
     const fixture = TestBed.createComponent(AppComponent);
     fixture.detectChanges();
     const store = TestBed.inject(AgentStoreService);
@@ -227,6 +242,8 @@ describe("Commons dashboard", () => {
       ts: "2026-01-01T00:00:00Z",
       read_only: true,
       agent_role: "Reviewer",
+      prompt_profile: {roles: ["Developer"], specialties: ["Python"], characteristics: ["Meticulous"]},
+      history: [{ts: "2026-01-01T00:00:00Z", tool: "exec_command"}],
     });
     store.merge({
       agent_id: "unmapped",
@@ -250,7 +267,12 @@ describe("Commons dashboard", () => {
 
     cards[1].querySelector(".card-open").click();
     fixture.detectChanges();
-    expect(fixture.nativeElement.querySelector('[role="dialog"]').textContent).toContain("Observer");
+    const dialog = () => fixture.nativeElement.querySelector('[role="dialog"]').textContent;
+    for (const value of ["Reviewer", "READ ONLY", "exec_command", "Developer", "Python", "Meticulous"]) {
+      expect(dialog()).toContain(value);
+    }
+    expect(dialog()).not.toContain("Observer");
+    expect(dialog()).not.toContain("Thoughtful");
     fixture.nativeElement.querySelector('[role="dialog"] button[aria-label="Close Pavilion Notes"]').click();
     fixture.detectChanges();
 
@@ -282,6 +304,12 @@ describe("Commons dashboard", () => {
     expect(cards[1].textContent).not.toContain("READ ONLY");
     expect(cards[1].textContent).not.toContain("Observer");
     expect(store.live()["project:restricted"].read_only).toBeNull();
+    cards[1].querySelector(".card-open").click();
+    app.workspacePayload.set({replay: true, projects: [], choices: [], default_roster: "classic"});
+    fixture.detectChanges();
+    expect(dialog()).toContain("Observer");
+    expect(dialog()).toContain("Thoughtful");
+    expect(dialog()).not.toContain("Meticulous");
   });
   it("hides unique project suffixes while retaining identifiers in tooltips and values", () => {
     const fixture = TestBed.createComponent(AppComponent);

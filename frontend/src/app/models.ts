@@ -35,6 +35,8 @@ export interface Live {
   detail?: string;
   agent_nickname?: string;
   agent_role?: string;
+  prompt_profile?: { roles?: string[]; specialties?: string[]; characteristics?: string[] };
+  tool?: string;
   turn_count: number;
   ts: string;
   history?: Array<{

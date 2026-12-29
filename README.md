@@ -67,7 +67,9 @@ Open **Character Library** to browse one library organized into themes. Classic,
 
 ### Customize characters and teams
 
-Open **Character Library → Characters** to search by theme, inspect profiles, create a character or edit a custom character. Character specialties appear in the detail panel. Card badges show a role reported by the agent or confirmed read-only access.
+Open **Character Library → Characters** to search by theme, inspect profiles, create a character or edit a custom character. Demo Mode shows the character’s specialties and biography. In Live Mode, the portrait and name identify the assigned character. Open the card to see the reported Codex role, file access and up to six recently used tools.
+
+**Inferred from first prompt** shows suggested roles, specialties and traits from explicit instructions such as “You are a careful Python developer specializing in testing.” The local parser uses a limited English vocabulary. It only adds recognized labels to the profile. The existing task and activity views can still show redacted message text. Later messages cannot assign a new profile. A missing or unrecognized first prompt leaves this section empty. These labels never change permissions or character assignments.
 
 Open **Character Library → Teams** to create, rename or delete custom teams, then add characters from any theme. Add aliases such as an IntelliJ conversation title to tell automatic matching which character represents a recurring agent.
 

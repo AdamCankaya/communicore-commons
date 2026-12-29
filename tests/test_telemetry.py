@@ -1,3 +1,4 @@
+import json
 from pathlib import Path
 from types import SimpleNamespace
 
@@ -40,7 +41,77 @@ def test_ingest_redacts_before_history_publish_and_caps_history():
                                "task": f"OPENAI_API_KEY=secret task {turn}", "turn_count": turn})
     assert "secret" not in event["current_task"]
     assert len(engine.snapshot()[0]["history"]) == 2
+
+
+def test_ingest_exposes_only_named_tool_without_arguments(tmp_path):
+    root = tmp_path / "project"
+    root.mkdir()
+    emitted = []
+    engine = Engine(config(workspaces=[root]), FakeBindings(), ["01"], publish=emitted.append)
+    event = engine.ingest({
+        "runtime_id": "worker-1", "workspace": str(root), "status": "tool",
+        "current_task": "Using a tool", "tool_name": "shell", "arguments": "secret text",
+    })
+    assert event["tool"] == "shell"
+    assert "secret text" not in str(event)
+    assert emitted[-1]["tool"] == "shell"
+    assert engine.snapshot()[0]["history"][-1]["tool"] == "shell"
     assert all("secret" not in str(item) for item in emitted)
+
+
+def test_prompt_attribution_respects_original_turn():
+    for first, expected in [
+        ({"type": "turn_context", "payload": {"original_prompt": "Act as a researcher."}},
+         {"roles": ["Researcher"]}),
+        ({"type": "event_msg", "payload": {"type": "task_complete"}}, {}),
+    ]:
+        meta = {}
+        Engine._capture_prompt(meta, first)
+        Engine._capture_prompt(meta, {"type": "event_msg", "payload": {
+            "type": "user_message", "message": "Act as an engineer."}})
+        assert meta["prompt_profile"] == expected
+
+
+def test_first_prompt_profile_survives_tail_and_followups(tmp_path):
+    def record(kind, **payload):
+        return json.dumps({"type": kind, "payload": payload}) + "\n"
+
+    for name, initial, padding in (("new", "You are a careful engineer.", 0),
+                                   ("large", "You are a careful engineer.", 270000),
+                                   ("oversized", "You are an engineer. " + "x" * 70000, 270000),
+                                   ("unknown", "Help with this.", 0)):
+        engine = Engine(config(workspaces=[tmp_path]), FakeBindings(), ["01"])
+        path = tmp_path / f"{name}.jsonl"
+        path.write_text(record("session_meta", id=name, cwd=str(tmp_path))
+                        + record("event_msg", type="user_message", message=initial)
+                        + record("response_item", type="function_call_output", output="x" * padding)
+                        + record("event_msg", type="user_message", message="Act as a researcher.")
+                        + record("event_msg", type="task_complete"), encoding="utf-8")
+        engine.poll([path])
+        state = engine.snapshot()[0]
+        if name in {"unknown", "oversized"}:
+            assert "prompt_profile" not in state
+        else:
+            assert state["prompt_profile"] == {"roles": ["Engineer"], "characteristics": ["Careful"]}
+        assert state["read_only"] is None
+        assert "agent_role" not in state
+
+
+def test_skipped_first_prompt_does_not_attribute_a_followup(tmp_path):
+    path = tmp_path / "oversized.jsonl"
+    engine = Engine(config(workspaces=[tmp_path]), FakeBindings(), ["01"])
+    path.write_text(json.dumps({"type": "session_meta", "payload": {
+        "id": "oversized", "cwd": str(tmp_path)}}) + "\n", encoding="utf-8")
+    engine.poll([path])
+    with path.open("a", encoding="utf-8") as stream:
+        for message in ("x" * (2**20 + 10), "Act as a researcher."):
+            stream.write(json.dumps({"type": "event_msg", "payload": {
+                "type": "user_message", "message": message}}) + "\n")
+    engine.poll([path])
+    engine.poll([path])
+    state = engine.snapshot()[0]
+    assert state["current_task"] == "Act as a researcher."
+    assert "prompt_profile" not in state
 
 
 def test_workspace_allowlist_and_status_normalization(tmp_path):
@@ -75,7 +146,8 @@ def test_rollout_decoder_uses_selected_root_and_discards_outputs(tmp_path):
     assert started["workspace"] == str(root)
     call = engine._decode_rollout(path, {"type": "response_item", "payload": {
         "type": "custom_tool_call", "name": "shell", "arguments": "secret text"}})
-    assert call["status"] == "tool" and "secret text" not in str(call)
+    assert call["status"] == "tool" and call["tool_name"] == "shell"
+    assert "secret text" not in str(call)
     output = engine._decode_rollout(path, {"type": "response_item", "payload": {
         "type": "custom_tool_call_output", "output": "API_KEY=private"}})
     assert output["status"] == "thinking" and "private" not in str(output)

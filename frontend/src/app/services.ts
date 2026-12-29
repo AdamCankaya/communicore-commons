@@ -125,7 +125,8 @@ export class AgentStoreService {
       let history = item.history ?? old?.history ?? [];
       if (
         !item.history &&
-        (!old || item.ts !== old.ts || item.status !== old.status || item.current_task !== old.current_task)
+        (!old || item.ts !== old.ts || item.status !== old.status ||
+          item.current_task !== old.current_task || item.tool !== old.tool)
       ) {
         history = [
           ...history,
@@ -133,13 +134,14 @@ export class AgentStoreService {
             ts: item.ts,
             status: item.status,
             detail: item.detail,
+            tool: item.tool,
             summary: item.current_task || item.status,
           },
         ].slice(-this.historyCap());
       }
       return {
         ...current,
-        [key]: { ...old, ...item, read_only: item.read_only ?? null, history },
+        [key]: { ...old, ...item, tool: item.tool, read_only: item.read_only ?? null, history },
       };
     });
   }
