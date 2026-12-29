@@ -189,7 +189,18 @@ The adapter targets observed rollout fields. It makes no assumption that every I
 
 **Announcements.** Polite, atomic updates summarize changing tasks and status in batches. Errors and disconnects use an assertive region. The event history remains available for review without announcing every incoming line.
 
-**Motion and contrast.** The reduced-motion media query suppresses decorative transitions and animation. Text labels and icons carry meaning independently of color. Cream surfaces, slate lettering and pavilion accents target WCAG AA, with a minimum 4.5:1 ratio for normal text and 3:1 for large text and essential UI graphics. Test at browser zoom and with your preferred screen reader. Automated checks cover only part of accessibility.
+**Portrait motion.** Use **Motion** in the connection banner in Demo or Live Mode. The browser remembers your choice on this device for the same dashboard address.
+
+| Setting | What you see |
+| --- | --- |
+| System (default) | Full motion unless your operating system requests reduced motion, in which case the dashboard stays still. |
+| Full | All portrait effects, even when the operating system requests reduced motion. |
+| Subtle | Gentler effects with slower looping movement. |
+| Off | Static portraits and status indicators, with no card or panel entrance animations. |
+
+In Demo Mode, leave the fictional project running to preview the effects. Idle portraits breathe gently every five seconds. Stale agents display as Idle. Thinking adds a slight tilt and moving dots. Using Tool adds rhythmic movement and a rotating ring. A transition to Done plays a single bounce with sparkles, and Error plays a short shake with a red pulse. Opening the page or reassigning a character skips these one-time effects. One still portrait is enough, including for custom characters and existing rosters.
+
+**Contrast.** Text labels and icons carry meaning independently of color. Cream surfaces, slate lettering and pavilion accents target WCAG AA, with a minimum 4.5:1 ratio for normal text and 3:1 for large text and essential UI graphics. Test at browser zoom and with your preferred screen reader. Automated checks cover only part of accessibility.
 
 See [Future ideas](docs/future-ideas.md) for expandable project cards with live team previews.
 

@@ -10,6 +10,14 @@ The browser loads the Angular production bundle over loopback. The daemon owns l
 4. The engine handles manual, saved and name or team alias matching. Unknown or ambiguous agents do not occupy an unrelated character. Active agents are not displaced by another conversation.
 5. SSE clients receive the current character library, project catalog and live snapshot before incremental updates. Browser views combine project state, character profiles and local visibility preferences.
 
+## Portrait motion
+
+The dashboard passes the resolved portrait URL, project and runtime identity, character ID and telemetry status to the standalone Angular `app-animated-avatar` component. The card keeps its existing text and fixed status indicator. The demo feeds the same component from the local event fixture. No new agent state or daemon setting is involved.
+
+`frontend/src/app/avatar-animation.ts` resolves missing and stale statuses as idle. A registered character override takes precedence over the selected preset, with built-in definitions filling gaps. A stable identity hash supplies a negative CSS delay for continuous keyframes. A new identity or character starts with a fresh baseline. Only subsequent status changes trigger one-time effects, so repeated snapshots and task text changes do not replay them.
+
+`MotionPreference` shares the browser's media query and document visibility listeners across cards. System follows reduced motion, explicit settings override it, and Off disables motion. The preference is local to the browser origin and falls back to System when storage is unavailable. Hidden documents pause looping keyframes. Portrait motion uses component CSS and requires no per-agent timer or additional image assets.
+
 ## Characters and teams
 
 Built-in Classic, Pavilion Crew and BASIL definitions are combined into one themed character library. A stable namespaced ID such as `basil-01` distinguishes Atlas from a character with the same legacy slot in another theme. The project keeps its selected team IDs, and teams contain references to characters plus exact matching aliases.

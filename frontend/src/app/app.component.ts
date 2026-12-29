@@ -18,11 +18,14 @@ import {
 import { Live, Persona, Project, WorkspacesPayload, statusLabel } from "./models";
 import { AgentVisibilityComponent, AgentVisibilityService } from "./agent-visibility";
 import { CharacterLibraryComponent } from "./character-library";
+import { AnimatedAvatarComponent } from "./animated-avatar";
+import { MotionPickerComponent, MotionPreference } from "./motion-preference";
 
 @Component({
   selector: "cc-root",
   standalone: true,
-  imports: [DatePipe, CharacterLibraryComponent, AgentVisibilityComponent],
+  imports: [DatePipe, CharacterLibraryComponent, AgentVisibilityComponent, AnimatedAvatarComponent, MotionPickerComponent],
+  host: { "[class.motion-off]": "motion.effective() === 'off'" },
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
     <header class="topbar">
@@ -78,6 +81,7 @@ import { CharacterLibraryComponent } from "./character-library";
             <button class="connect-button" (click)="showConnectHelp.set(!showConnectHelp())">Connect My Agents</button>
           }
         </div>
+        <app-motion-picker />
       </section>
       @if (workspacePayload()?.replay && showConnectHelp()) {
         <section class="connect-help" aria-label="Connect your agents">
@@ -195,16 +199,13 @@ import { CharacterLibraryComponent } from "./character-library";
               (click)="open(entry.persona, entry.live, $event, entry.workspace)"
             >
               <span class="sr-only">Inspect </span>
-              <span class="avatar-wrap"
-                ><img
-                  [src]="avatar(entry.persona)"
-                  alt=""
-                  class="avatar" /><span
-                  class="status-orbit"
-                  [class]="'status-orbit ' + displayStatus(entry.live)"
-                  aria-hidden="true"
-                  ><i></i></span></span
-              ><span class="card-top">
+              <app-animated-avatar
+                [src]="avatar(entry.persona)"
+                [identity]="projectLabel + ':' + (entry.live?.runtime_id ?? entry.persona.id)"
+                [characterId]="entry.persona.id"
+                [status]="entry.live?.status"
+              />
+              <span class="card-top">
                 <span class="card-name">{{ entry.persona.name }}</span>
                 @if (agentBadge(entry.live); as badge) {
                   <span class="role">{{ badge }}</span>
@@ -389,6 +390,7 @@ import { CharacterLibraryComponent } from "./character-library";
   `,
 })
 export class AppComponent implements OnInit {
+  protected readonly motion = inject(MotionPreference);
   readonly statusLabel = statusLabel;
   readonly store = inject(AgentStoreService);
   readonly stream = inject(AgentStreamService);

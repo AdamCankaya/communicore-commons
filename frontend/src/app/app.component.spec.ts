@@ -54,6 +54,22 @@ describe("Commons dashboard", () => {
       ],
     }),
   );
+  it("keeps sprite, custom URL and versioned fallback resolution on animated cards", () => {
+    const fixture = TestBed.createComponent(AppComponent);
+    fixture.detectChanges();
+    const app = fixture.componentInstance;
+    app.store.setRoster([
+      { ...people[0], avatar_sprite: "/sprite.png", avatar_url: "/custom.png" },
+      { ...people[1], custom: true, avatar_url: "/custom.png" },
+      { ...people[0], id: "extra character", avatar: "", avatar_version: "2" },
+    ]);
+    fixture.detectChanges();
+    const images = fixture.nativeElement.querySelectorAll("app-animated-avatar img") as NodeListOf<HTMLImageElement>;
+    expect(Array.from(images, image => image.getAttribute("src"))).toEqual([
+      "/sprite.png", "/custom.png", "/media/extra%20character?v=2",
+    ]);
+  });
+
   it("shows two IntelliJ conversations separately from seven workers and unused portraits", () => {
     const fixture = TestBed.createComponent(AppComponent);
     fixture.detectChanges();

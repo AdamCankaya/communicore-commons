@@ -1,0 +1,112 @@
+﻿:host { display: block; }
+.avatar-frame {
+  position: relative;
+  display: grid;
+  width: 110px;
+  height: 110px;
+  flex: 0 0 110px;
+  place-items: center;
+  margin: 0 auto 15px;
+  isolation: isolate;
+}
+.avatar-frame::before, .avatar-frame::after {
+  position: absolute;
+  inset: 0;
+  border: 2px solid #ffedc5;
+  border-radius: 50%;
+  content: "";
+  pointer-events: none;
+}
+.avatar-frame::after { inset: 7px; border: 1px solid rgb(255 228 170 / 86%); }
+.portrait-motion { z-index: 0; display: grid; place-items: center; width: 89px; height: 89px; border-radius: 50%; }
+.avatar {
+  display: block;
+  width: 89px;
+  height: 89px;
+  border: 1px solid rgb(255 242 217 / 64%);
+  border-radius: 50%;
+  object-fit: cover;
+  background: #2d4483;
+  box-shadow: 0 5px 12px rgb(5 11 34 / 34%);
+}
+.status-orbit {
+  position: absolute;
+  z-index: 3;
+  right: 0;
+  bottom: 7px;
+  display: grid;
+  width: 21px;
+  height: 21px;
+  place-items: center;
+  border: 2px solid #fff0d0;
+  border-radius: 50%;
+  background: #475378;
+}
+.status-orbit i { width: 9px; height: 9px; border-radius: 50%; background: #e5e8d7; }
+.status-orbit.thinking { background: #126b69; }
+.status-orbit.tool { background: #205987; }
+.status-orbit.done { background: #217360; }
+.status-orbit.error { background: #a0444d; }
+.effect-idle .portrait-motion { animation: cc-breathe 5s ease-in-out infinite; animation-delay: var(--stagger, 0s); }
+.effect-thinking .portrait-motion { animation: cc-think 2.8s ease-in-out infinite; animation-delay: var(--stagger, 0s); }
+.effect-tool .portrait-motion { animation: cc-tool 1.7s ease-in-out infinite; animation-delay: var(--stagger, 0s); }
+.effect-tool::after { border: 2px dashed #67d9d1; animation: cc-ring 4s linear infinite; animation-delay: var(--stagger, 0s); }
+.thought-dots {
+  position: absolute;
+  z-index: 2;
+  top: 3px;
+  right: 2px;
+  display: flex;
+  gap: 3px;
+  padding: 6px 5px;
+  border: 1px solid #72d4ca;
+  border-radius: 10px 10px 10px 2px;
+  background: #142d4d;
+  opacity: 0;
+  pointer-events: none;
+}
+.thought-dots i { width: 4px; height: 4px; border-radius: 50%; background: #9de7dc; transform: translateY(2px); }
+.effect-thinking .thought-dots { opacity: 1; }
+.effect-thinking .thought-dots i { animation: cc-dot 1.15s ease-in-out infinite; animation-delay: var(--stagger, 0s); }
+.effect-thinking .thought-dots i:nth-child(2) { animation-delay: calc(var(--stagger, 0s) + 130ms); }
+.effect-thinking .thought-dots i:nth-child(3) { animation-delay: calc(var(--stagger, 0s) + 260ms); }
+.effect-done .portrait-motion { animation: cc-celebrate 720ms cubic-bezier(.2,.75,.25,1) 1; }
+.effect-error .portrait-motion { animation: cc-shake 520ms ease-in-out 1; }
+.effect-error .burst {
+  border: 2px solid #ff6572;
+  border-radius: 50%;
+  box-shadow: 0 0 12px #fa526d99;
+  opacity: 0;
+  animation: cc-red-pulse 700ms ease-out;
+}
+.burst { position: absolute; inset: 0; z-index: 2; pointer-events: none; }
+.burst i { position: absolute; width: 5px; height: 5px; border-radius: 50%; background: #ffe7a2; opacity: 0; }
+.burst i:nth-child(1) { left: 13%; top: 24%; }
+.burst i:nth-child(2) { right: 12%; top: 30%; }
+.burst i:nth-child(3) { left: 21%; bottom: 18%; }
+.burst i:nth-child(4) { right: 19%; bottom: 15%; }
+.effect-done .burst i { animation: cc-spark 700ms ease-out 1; }
+.effect-done .burst i:nth-child(2) { animation-delay: 50ms; }
+.effect-done .burst i:nth-child(3) { animation-delay: 90ms; }
+.effect-done .burst i:nth-child(4) { animation-delay: 130ms; }
+.motion-subtle.effect-idle .portrait-motion { animation-name: cc-breathe-subtle; animation-duration: 8s; }
+.motion-subtle.effect-thinking .portrait-motion { animation-name: cc-think-subtle; animation-duration: 4s; }
+.motion-subtle.effect-tool .portrait-motion { animation-name: cc-tool-subtle; animation-duration: 3s; }
+.motion-subtle.effect-tool::after { animation-duration: 7s; }
+.motion-subtle.effect-thinking .thought-dots i { animation-duration: 2s; }
+.motion-subtle { --bounce: -3px; --shake: 1px; --burst: -6px; }
+.motion-off .portrait-motion, .motion-off::after, .motion-off .thought-dots i, .motion-off .burst, .motion-off .burst i { animation: none !important; }
+.document-hidden .portrait-motion, .document-hidden::after, .document-hidden .thought-dots i { animation-play-state: paused !important; }
+@keyframes cc-breathe { 0%, 100% { transform: scale(1); } 50% { transform: scale(1.025); } }
+@keyframes cc-think { 0%, 100% { transform: rotate(-1deg) translateY(0); } 50% { transform: rotate(1deg) translateY(-2px); } }
+@keyframes cc-tool { 0%, 100% { transform: translateY(0) rotate(0); } 25% { transform: translateY(-2px) rotate(-1deg); } 75% { transform: translateY(1px) rotate(1deg); } }
+@keyframes cc-ring { to { transform: rotate(360deg); } }
+@keyframes cc-dot { 0%, 65%, 100% { opacity: .45; transform: translateY(2px); } 30% { opacity: 1; transform: translateY(-3px); } }
+@keyframes cc-breathe-subtle { 0%, 100% { transform: scale(1); } 50% { transform: scale(1.012); } }
+@keyframes cc-think-subtle { 0%, 100% { transform: rotate(-.5deg); } 50% { transform: rotate(.5deg) translateY(-1px); } }
+@keyframes cc-tool-subtle { 0%, 100% { transform: translateY(0); } 50% { transform: translateY(-1px); } }
+@keyframes cc-celebrate { 0% { transform: translateY(0) scale(1); } 38% { transform: translateY(var(--bounce, -9px)) scale(1.035); } 68% { transform: translateY(1px) scale(.99); } 100% { transform: translateY(0) scale(1); } }
+@keyframes cc-shake { 0%, 100% { transform: translateX(0); } 25% { transform: translateX(calc(-1 * var(--shake, 3px))); } 55% { transform: translateX(var(--shake, 3px)); } 80% { transform: translateX(-1px); } }
+@keyframes cc-red-pulse { 45% { opacity: 1; } }
+@keyframes cc-spark { 0% { opacity: 0; transform: scale(.3) translateY(0); } 25% { opacity: 1; } 100% { opacity: 0; transform: scale(1.2) translateY(var(--burst, -12px)); } }
+@media (max-width: 640px) { .avatar-frame { width: 91px; height: 91px; flex-basis: 91px; } .avatar { width: 73px; height: 73px; } .portrait-motion { width: 73px; height: 73px; } }

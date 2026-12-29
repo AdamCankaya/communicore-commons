@@ -300,51 +300,6 @@ main { width: min(1440px, 100%); margin: 0 auto; padding: 0 clamp(22px, 5vw, 70p
   text-align: left;
 }
 .card-open:focus-visible { outline-offset: -5px; border-radius: inherit }
-.avatar-wrap {
-  position: relative;
-  display: grid;
-  width: 110px;
-  height: 110px;
-  flex: 0 0 110px;
-  place-items: center;
-  margin: 0 auto 15px;
-}
-.avatar-wrap::before, .avatar-wrap::after {
-  position: absolute;
-  inset: 0;
-  border: 2px solid #ffedc5;
-  border-radius: 50%;
-  content: "";
-  pointer-events: none;
-}
-.avatar-wrap::after { inset: 7px; border: 1px solid rgb(255 228 170 / 86%) }
-.avatar {
-  width: 89px;
-  height: 89px;
-  border: 1px solid rgb(255 242 217 / 64%);
-  border-radius: 50%;
-  object-fit: cover;
-  background: #2d4483;
-  box-shadow: 0 5px 12px rgb(5 11 34 / 34%);
-}
-.status-orbit {
-  position: absolute;
-  right: 0;
-  bottom: 7px;
-  display: grid;
-  width: 21px;
-  height: 21px;
-  place-items: center;
-  border: 2px solid #fff0d0;
-  border-radius: 50%;
-  background: #475378;
-}
-.status-orbit i { width: 9px; height: 9px; border-radius: 50%; background: #e5e8d7 }
-.status-orbit.thinking { background: #126b69 }
-.status-orbit.tool { background: #205987 }
-.status-orbit.done { background: #217360 }
-.status-orbit.error { background: #a0444d }
-.status-orbit.stale { background: #835f23 }
 .card-top { display: flex; min-width: 0; align-items: baseline; justify-content: space-between; gap: 8px }
 .card-name { color: #fff2d6; font-size: 20px; font-weight: 700; letter-spacing: -.035em }
 .role {
@@ -509,8 +464,6 @@ main { width: min(1440px, 100%); margin: 0 auto; padding: 0 clamp(22px, 5vw, 70p
   .workspace-select select { width: min(65vw, 310px); min-width: 0; max-width: 70% }
   .roster { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px }
   .card-open { padding: 14px 11px 12px }
-  .avatar-wrap { width: 91px; height: 91px; flex-basis: 91px }
-  .avatar { width: 73px; height: 73px }
   .card-name { font-size: 17px }
   .role { padding: 4px 5px; font-size: 9px }
   .task { font-size: 13px }
@@ -524,9 +477,9 @@ main { width: min(1440px, 100%); margin: 0 auto; padding: 0 clamp(22px, 5vw, 70p
   .summary { margin-left: 0; padding-left: 8px }
   .summary-label { font-size: 8px }
 }
-@media (prefers-reduced-motion: reduce) {
-  *, *::before, *::after { scroll-behavior: auto !important; animation-duration: .01ms !important; animation-iteration-count: 1 !important; transition-duration: .01ms !important }
-}
+/* The shared preference resolves System against prefers-reduced-motion. */
+cc-root.motion-off .card, cc-root.motion-off .drawer { animation: none; transition: none }
+cc-root.motion-off .card:hover { transform: none }
 
 .project-focus, .project-heading > *, .project-row > *, .project-add > *, .project-add input {
   min-width: 0; max-width: 100%; overflow-wrap: anywhere;

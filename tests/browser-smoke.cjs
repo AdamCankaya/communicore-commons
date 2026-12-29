@@ -110,6 +110,7 @@ with socket.socket() as sock:
     await page.getByText('This activity uses a fictional project').waitFor();
     assert.deepEqual(errors, []);
     assert.deepEqual(failures, []);
+    await require('./avatar-browser.cjs')(browser, url);
     console.log('Demo Mode, portraits, keyboard and axe checks passed.');
   } finally {
     await browser?.close();
