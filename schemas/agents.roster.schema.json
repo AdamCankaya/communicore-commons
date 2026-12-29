@@ -13,6 +13,12 @@
       "personality": {"type": "string"},
       "background": {"type": "string"},
       "role_tags": {"type": "array", "items": {"type": "string"}},
+      "animation": {
+        "type": "object",
+        "required": ["preset"],
+        "properties": {"preset": {"type": "string", "enum": ["classic", "energetic", "calm", "robotic", "botanical", "cosmic", "static"]}},
+        "additionalProperties": false
+      },
       "match_thread_titles": {"type": "array", "items": {"type": "string", "minLength": 1}},
       "match_roles": {"type": "array", "items": {"type": "string", "minLength": 1}},
       "match_nicknames": {"type": "array", "items": {"type": "string", "minLength": 1}}

@@ -129,3 +129,25 @@ def test_demo_library_is_memory_only_and_external_edits_reload(tmp_path):
     regular.path.write_text(json.dumps(raw), encoding="utf-8")
     regular.reload(profiles())
     assert regular.assigned("project") == ["classic"]
+
+
+def test_animation_preset_persists_and_unknown_saved_preset_falls_back(tmp_path):
+    library = Library(tmp_path)
+    library.mutate({"action": "character", "name": "Nova", "theme": "Custom",
+                    "personality": "bright", "background": "helper", "role_tags": [],
+                    "animation": {"preset": "botanical"}}, profiles())
+    saved = json.loads(library.path.read_text(encoding="utf-8"))
+    assert saved["characters"][0]["animation"] == {"preset": "botanical"}
+    saved["characters"][0]["animation"]["preset"] = "future-preset"
+    library.path.write_text(json.dumps(saved), encoding="utf-8")
+    restored = Library(tmp_path)
+    assert restored.characters(profiles())[-1]["animation"] == {"preset": "classic"}
+
+
+@pytest.mark.parametrize("animation", [None, "classic", {}, {"preset": "oops"},
+                                        {"preset": "classic", "css": "evil"}])
+def test_animation_write_rejects_malformed_or_unknown_config(tmp_path, animation):
+    with pytest.raises(ValueError):
+        Library(tmp_path).mutate({"action": "character", "name": "Bad", "theme": "Custom",
+                                  "personality": "x", "background": "x", "role_tags": [],
+                                  "animation": animation}, profiles())

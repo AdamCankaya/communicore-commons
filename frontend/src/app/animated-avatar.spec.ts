@@ -19,6 +19,39 @@ describe("AnimatedAvatarComponent", () => {
     return fixture.nativeElement.querySelector(".avatar-frame") as HTMLElement;
   }
 
+  for (const preset of ["classic", "energetic", "calm", "robotic", "botanical", "cosmic", "static"]) {
+    it(`renders every state and respects motion settings for ${preset}`, () => {
+      fixture.componentRef.setInput("preset", preset);
+      const motion = TestBed.inject(MotionPreference);
+      for (const mode of ["full", "subtle", "off"] as const) {
+        motion.set(mode);
+        for (const status of ["idle", "thinking", "tool", "done", "error", "stale"]) {
+          fixture.componentRef.setInput("status", status);
+          const root = frame();
+          const display = status === "stale" ? "idle" : status;
+          expect(root.classList.contains("preset-" + preset)).toBe(true);
+          expect(root.querySelector(".status-orbit." + display)).toBeTruthy();
+          if (mode !== "full") expect(root.classList.contains("motion-" + mode)).toBe(true);
+          if (preset === "static" || mode !== "off") {
+            expect(root.classList.contains("effect-" + (preset === "static" ? "still" : display))).toBe(true);
+          }
+        }
+      }
+    });
+  }
+
+  it("restarts a preview one-shot only when replay changes", () => {
+    fixture.componentRef.setInput("replay", 0);
+    fixture.componentRef.setInput("status", "done");
+    const initial = frame();
+    expect(initial.classList.contains("effect-still")).toBe(true);
+    fixture.componentRef.setInput("replay", 1);
+    const replayed = frame();
+    expect(replayed).not.toBe(initial);
+    expect(replayed.classList.contains("effect-done")).toBe(true);
+    expect(frame()).toBe(replayed);
+  });
+
   it("uses the supplied portrait and keeps the stable status indicator", () => {
     fixture.componentRef.setInput("status", "thinking");
     const root = frame();

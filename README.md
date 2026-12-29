@@ -10,7 +10,7 @@ Watch your Codex threads work side by side on a local dashboard. Each card shows
 
 ## 1. Download
 
-1. [Download the current source ZIP](https://github.com/AdamCankaya/communicore-commons/archive/refs/heads/main.zip) or select **Code → Download ZIP** on GitHub. For the prebuilt dashboard, [download CommuniCore-0.3-alpha.zip](https://github.com/AdamCankaya/communicore-commons/releases/download/v0.3-alpha/CommuniCore-0.3-alpha.zip).
+1. [Download the current source ZIP](https://github.com/AdamCankaya/communicore-commons/archive/refs/heads/main.zip) or select **Code → Download ZIP** on GitHub. For the previous 0.3 dashboard without selectable presets, [download CommuniCore-0.3-alpha.zip](https://github.com/AdamCankaya/communicore-commons/releases/download/v0.3-alpha/CommuniCore-0.3-alpha.zip).
 2. Extract the entire ZIP into a writable folder. Open the folder containing `Start-Demo.bat`, `Start-CommuniCore.bat` and `start.sh`. Keep the other files beside them.
 3. Install [Python 3.13 or newer](https://www.python.org/downloads/) with the Python launcher on Windows or `python3` and `venv` on macOS and Linux. **GitHub source ZIPs and clones also need [Node.js](https://nodejs.org/) 24.15+ within the 24.x line and npm** to build the dashboard. The prebuilt archive skips that build.
 
@@ -198,7 +198,19 @@ The adapter targets observed rollout fields. It makes no assumption that every I
 | Subtle | Gentler effects with slower looping movement. |
 | Off | Static portraits and status indicators, with no card or panel entrance animations. |
 
-In Demo Mode, leave the fictional project running to preview the effects. Idle portraits breathe gently every five seconds. Stale agents display as Idle. Thinking adds a slight tilt and moving dots. Using Tool adds rhythmic movement and a rotating ring. A transition to Done plays a single bounce with sparkles, and Error plays a short shake with a red pulse. Opening the page or reassigning a character skips these one-time effects. One still portrait is enough, including for custom characters and existing rosters.
+**Choose a movement style.** Open **Character Library**, create or edit a custom character and scroll to **Animations**. Choose a preset and try the state buttons. Use **Replay** for Done or Error. The preview uses your Motion setting and never changes a live agent. **Reset to Classic** changes the draft. Save the character to keep the choice or cancel to discard it. Built-in characters stay read-only. Demo Mode keeps edits only until the demo server stops.
+
+| Preset | Movement |
+| --- | --- |
+| Classic | The original balanced motion, used by default for new and existing characters |
+| Energetic | Quicker tool activity and a springy bounce |
+| Calm | Slow breathing and a soft completion glow |
+| Robotic | Stepped tilts and a scanning effect |
+| Botanical | Swaying leaves and a flower on completion |
+| Cosmic | Floating motion, orbiting particles and stars |
+| Static | Still portrait with status indicators, even on Full |
+
+With Classic selected, leave the fictional project running in Demo Mode to preview the effects. Idle portraits breathe gently every five seconds. Stale agents display as Idle. Thinking adds a slight tilt and moving dots. Using Tool adds rhythmic movement and a rotating ring. A transition to Done plays a single bounce with sparkles, and Error plays a short shake with a red pulse. Opening the page or reassigning a character skips these one-time effects. One still portrait is enough, including for custom characters and existing rosters.
 
 **Contrast.** Text labels and icons carry meaning independently of color. Cream surfaces, slate lettering and pavilion accents target WCAG AA, with a minimum 4.5:1 ratio for normal text and 3:1 for large text and essential UI graphics. Test at browser zoom and with your preferred screen reader. Automated checks cover only part of accessibility.
 

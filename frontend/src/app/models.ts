@@ -5,6 +5,7 @@ export function statusLabel(status: string): string {
   return status === "tool" ? "Using Tool" : status;
 }
 export interface Persona {
+  animation?: { preset: string };
   theme?: string;
   custom?: boolean;
   id: string;

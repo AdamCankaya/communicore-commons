@@ -60,11 +60,13 @@ describe("Commons dashboard", () => {
     const app = fixture.componentInstance;
     app.store.setRoster([
       { ...people[0], avatar_sprite: "/sprite.png", avatar_url: "/custom.png" },
-      { ...people[1], custom: true, avatar_url: "/custom.png" },
+      { ...people[1], custom: true, avatar_url: "/custom.png", animation: { preset: "cosmic" } },
       { ...people[0], id: "extra character", avatar: "", avatar_version: "2" },
     ]);
     fixture.detectChanges();
     const images = fixture.nativeElement.querySelectorAll("app-animated-avatar img") as NodeListOf<HTMLImageElement>;
+    expect(images[1].closest(".preset-cosmic")).toBeTruthy();
+    expect(images[0].closest(".preset-classic")).toBeTruthy();
     expect(Array.from(images, image => image.getAttribute("src"))).toEqual([
       "/sprite.png", "/custom.png", "/media/extra%20character?v=2",
     ]);

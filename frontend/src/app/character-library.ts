@@ -8,6 +8,12 @@ import {
 } from "@angular/core";
 import { projectDisplayName } from "./project-label";
 import { LibraryPayload, Live, Persona, Project, Team } from "./models";
+import { AnimatedAvatarComponent } from "./animated-avatar";
+import {
+  animationPresets,
+  AnimationPresetId,
+  normalizePreset,
+} from "./avatar-animation";
 
 interface CharacterDraft {
   id?: string;
@@ -17,11 +23,13 @@ interface CharacterDraft {
   background: string;
   roles: string;
   portrait: string;
+  preset: AnimationPresetId;
 }
 
 @Component({
   selector: "cc-character-library",
   standalone: true,
+  imports: [AnimatedAvatarComponent],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
     <div class="library-backdrop" (click)="close.emit()">
@@ -224,6 +232,78 @@ interface CharacterDraft {
                   accept="image/png,image/jpeg"
                   (change)="readPortrait($event)"
               /></label>
+              <section class="animation-editor" aria-label="Animations">
+                <div class="animation-heading">
+                  <h4>Animations</h4>
+                  <button
+                    type="button"
+                    class="text-button"
+                    (click)="patchCharacter('preset', 'classic')"
+                  >
+                    Reset to Classic
+                  </button>
+                </div>
+                <label
+                  >Movement style<select
+                    aria-label="Animation preset"
+                    [value]="editingCharacter()?.preset || 'classic'"
+                    (change)="
+                      patchCharacter('preset', $any($event.target).value)
+                    "
+                  >
+                    @for (preset of presets; track preset.id) {
+                      <option [value]="preset.id">{{ preset.name }}</option>
+                    }
+                  </select></label
+                >
+                <p class="animation-description">{{ presetDescription() }}</p>
+                @if (!editingCharacter()?.id && !editingCharacter()?.portrait) {
+                  <p class="animation-description">
+                    Choose an image to replace this sample portrait.
+                  </p>
+                }
+                <div class="animation-preview">
+                  <app-animated-avatar
+                    [src]="previewPortrait()"
+                    [identity]="'library-preview'"
+                    [characterId]="'library-preview'"
+                    [status]="previewStatus()"
+                    [preset]="editingCharacter()?.preset || 'classic'"
+                    [replay]="previewReplay()"
+                  />
+                </div>
+                <div
+                  class="preview-controls"
+                  role="group"
+                  aria-label="Preview states"
+                >
+                  @for (state of previewStates; track state) {
+                    <button
+                      type="button"
+                      [attr.aria-pressed]="previewStatus() === state"
+                      [class.active]="previewStatus() === state"
+                      (click)="previewStatus.set(state)"
+                    >
+                      {{
+                        state === "stale"
+                          ? "Stale · Idle"
+                          : state === "tool"
+                            ? "Using Tool"
+                            : state
+                      }}
+                    </button>
+                  }
+                  <button
+                    type="button"
+                    [disabled]="
+                      previewStatus() !== 'done' && previewStatus() !== 'error'
+                    "
+                    (click)="replayPreview()"
+                  >
+                    Replay
+                  </button>
+                </div>
+              </section>
               @if (formError()) {
                 <p class="library-error" role="alert">{{ formError() }}</p>
               }
@@ -261,8 +341,7 @@ interface CharacterDraft {
                   >
                     <span class="team-count">{{
                       team.members.length.toString().padStart(2, "0")
-                    }}</span
-                    ><span class="team-info"
+                    }}</span><span class="team-info"
                       ><strong>{{ team.name }}</strong
                       ><small
                         >{{ team.builtin ? "Built-in team" : "Custom team" }} ·
@@ -281,7 +360,13 @@ interface CharacterDraft {
                             (input)="patchTeamName($any($event.target).value)"
                         /></label>
                         <div class="team-actions">
-                          <button type="button" class="quiet-button" (click)="duplicateTeam(team)">Duplicate</button>
+                          <button
+                            type="button"
+                            class="quiet-button"
+                            (click)="duplicateTeam(team)"
+                          >
+                            Duplicate
+                          </button>
                           <button
                             type="button"
                             class="danger-button"
@@ -494,6 +579,37 @@ interface CharacterDraft {
   styleUrl: "./character-library.css",
 })
 export class CharacterLibraryComponent {
+  readonly presets = animationPresets;
+  readonly previewStates = [
+    "idle",
+    "thinking",
+    "tool",
+    "done",
+    "error",
+    "stale",
+  ] as const;
+  readonly previewStatus = signal<(typeof this.previewStates)[number]>("idle");
+  readonly previewReplay = signal(0);
+  readonly presetDescription = computed(
+    () =>
+      this.presets.find(
+        (p) => p.id === (this.editingCharacter()?.preset || "classic"),
+      )?.description ?? this.presets[0].description,
+  );
+  readonly previewPortrait = computed(() => {
+    const draft = this.editingCharacter();
+    const characters = this.library().characters;
+    const person = draft?.id
+      ? characters.find((p) => p.id === draft.id)
+      : characters[0];
+    return (
+      draft?.portrait ||
+      person?.avatar_sprite ||
+      person?.avatar_url ||
+      person?.avatar ||
+      ""
+    );
+  });
   readonly library = input.required<LibraryPayload>();
   readonly projects = input.required<Project[]>();
   readonly agents = input.required<Live[]>();
@@ -641,7 +757,13 @@ export class CharacterLibraryComponent {
       });
   }
   private focusEditor() {
-    setTimeout(() => document.querySelector<HTMLInputElement>("cc-character-library .edit-form input")?.focus());
+    setTimeout(() =>
+      document
+        .querySelector<HTMLInputElement>(
+          "cc-character-library .edit-form input",
+        )
+        ?.focus(),
+    );
   }
   newTeam() {
     this.focusEditor();
@@ -671,6 +793,8 @@ export class CharacterLibraryComponent {
   newCharacter() {
     this.formError.set("");
     this.focusEditor();
+    this.previewStatus.set("idle");
+    this.previewReplay.set(0);
     this.editingCharacter.set({
       name: "",
       theme: "Custom",
@@ -678,11 +802,14 @@ export class CharacterLibraryComponent {
       background: "",
       roles: "",
       portrait: "",
+      preset: "classic",
     });
   }
   editCharacter(person: Persona) {
     this.formError.set("");
     this.focusEditor();
+    this.previewStatus.set("idle");
+    this.previewReplay.set(0);
     this.editingCharacter.set({
       id: person.id,
       name: person.name,
@@ -691,11 +818,16 @@ export class CharacterLibraryComponent {
       background: person.background,
       roles: (person.role_tags || []).join(", "),
       portrait: "",
+      preset: normalizePreset(person.animation?.preset),
     });
   }
   patchCharacter(key: keyof CharacterDraft, value: string) {
     const d = this.editingCharacter();
-    if (d) this.editingCharacter.set({ ...d, [key]: value });
+    if (d) {
+      this.editingCharacter.set({ ...d, [key]: value });
+      if (key === "preset" && ["done", "error"].includes(this.previewStatus()))
+        this.replayPreview();
+    }
   }
   async readPortrait(event: Event) {
     const file = (event.target as HTMLInputElement).files?.[0];
@@ -736,6 +868,11 @@ export class CharacterLibraryComponent {
         .map((v: string) => v.trim())
         .filter(Boolean),
       ...(d.portrait ? { portrait: d.portrait } : {}),
+      animation: { preset: normalizePreset(d.preset) },
     });
+    this.editingCharacter.set(null);
+  }
+  replayPreview() {
+    this.previewReplay.update((value) => value + 1);
   }
 }

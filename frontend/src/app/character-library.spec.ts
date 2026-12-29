@@ -1,5 +1,7 @@
 import { TestBed } from "@angular/core/testing";
+import { By } from "@angular/platform-browser";
 import { CharacterLibraryComponent } from "./character-library";
+import { AnimatedAvatarComponent } from "./animated-avatar";
 import { LibraryPayload } from "./models";
 
 describe("CharacterLibraryComponent", () => {
@@ -59,6 +61,77 @@ describe("CharacterLibraryComponent", () => {
     expect(
       fixture.nativeElement.querySelector(".character-card").textContent,
     ).toContain("Atlas");
+  });
+
+  it("previews preset and states locally, resets to Classic, and cancels without saving", () => {
+    const fixture = TestBed.createComponent(CharacterLibraryComponent);
+    fixture.componentRef.setInput("library", library);
+    fixture.componentRef.setInput("projects", []);
+    fixture.componentRef.setInput("agents", [
+      { agent_id: "basil-01", status: "idle" } as never,
+    ]);
+    const saved: unknown[] = [];
+    fixture.componentInstance.save.subscribe((value) => saved.push(value));
+    fixture.detectChanges();
+    fixture.componentInstance.newCharacter();
+    fixture.detectChanges();
+    const preset = fixture.nativeElement.querySelector(
+      '[aria-label="Animation preset"]',
+    ) as HTMLSelectElement;
+    preset.value = "botanical";
+    preset.dispatchEvent(new Event("change"));
+    fixture.detectChanges();
+    expect(
+      fixture.nativeElement.querySelector(".animation-description").textContent,
+    ).toContain("Organic");
+    expect(
+      fixture.debugElement
+        .query(By.directive(AnimatedAvatarComponent))
+        .componentInstance.preset(),
+    ).toBe("botanical");
+    const stale = Array.from(
+      fixture.nativeElement.querySelectorAll(
+        ".preview-controls button",
+      ) as NodeListOf<HTMLButtonElement>,
+    ).find((button) => button.textContent?.includes("Stale"))!;
+    stale.click();
+    expect(fixture.componentInstance.previewStatus()).toBe("stale");
+    expect(fixture.componentInstance.agents()[0].status).toBe("idle");
+    fixture.nativeElement
+      .querySelector(".animation-heading .text-button")
+      .click();
+    fixture.detectChanges();
+    expect(preset.value).toBe("classic");
+    fixture.nativeElement.querySelector(".form-title .text-button").click();
+    expect(saved).toHaveLength(0);
+  });
+
+  it("saves the selected preset with the character", () => {
+    const fixture = TestBed.createComponent(CharacterLibraryComponent);
+    fixture.componentRef.setInput("library", library);
+    fixture.componentRef.setInput("projects", []);
+    fixture.componentRef.setInput("agents", []);
+    const saved: Record<string, unknown>[] = [];
+    fixture.componentInstance.save.subscribe((value) => saved.push(value));
+    fixture.detectChanges();
+    fixture.componentInstance.newCharacter();
+    fixture.detectChanges();
+    const form = fixture.nativeElement.querySelector(
+      ".edit-form",
+    ) as HTMLFormElement;
+    const name = form.querySelector("input") as HTMLInputElement;
+    name.value = "Fern";
+    name.dispatchEvent(new Event("input"));
+    const preset = form.querySelector(
+      '[aria-label="Animation preset"]',
+    ) as HTMLSelectElement;
+    preset.value = "cosmic";
+    preset.dispatchEvent(new Event("change"));
+    form.dispatchEvent(new Event("submit"));
+    expect(saved[0]).toMatchObject({
+      name: "Fern",
+      animation: { preset: "cosmic" },
+    });
   });
 
   it("creates custom characters with their theme and specialties", () => {

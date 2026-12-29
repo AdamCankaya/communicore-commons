@@ -113,13 +113,30 @@ def test_library_characters_and_local_edits(tmp_path):
         assert {p["theme"] for p in people} == {"Classic", "Pavilion Crew", "BASIL"}
         assert all(client.get(p["avatar_url"]).is_success for p in people)
         data = dict(action="character", name="Luna", theme="Night", role_tags=["design"])
+        for invalid in ({"preset": "future"}, {"preset": "calm", "html": "<script>"}, {"preset": []}):
+            assert client.post(url, json=dict(data, animation=invalid), headers=HEADERS).status_code == 422
+        data["animation"] = {"preset": "cosmic"}
         assert client.post(url, json=data).status_code == 403
         assert client.post(url, json=data, headers=HEADERS).is_success
         person = client.get(url).json()["characters"][-1]
         assert person["name"] == "Luna" and "portrait" not in person
+        assert person["animation"] == data["animation"]
         assert client.get(person["avatar_url"]).is_success
+        team = dict(action="team", name="Night crew", members=[person["id"]])
+        catalog = client.post(url, json=team, headers=HEADERS).json()
+        team_id = catalog["library"]["teams"][-1]["id"]
+        project_id = catalog["projects"][0]["id"]
+        assignment = dict(action="assign", project=project_id, teams=[team_id])
+        assigned = client.post(url, json=assignment, headers=HEADERS).json()["projects"][0]
+        assert assigned["teams"] == [team_id]
+        member = next(p for p in assigned["personas"] if p["id"] == person["id"])
+        assert member["animation"] == data["animation"]
+        del data["animation"]
+        assert client.post(url, json=dict(data, id=person["id"]), headers=HEADERS).is_success
     with dashboard(source) as client:
-        assert client.get(url).json()["characters"][-1]["id"] == person["id"]
+        restored = client.get(url).json()["characters"][-1]
+        assert restored["id"] == person["id"]
+        assert restored["animation"] == {"preset": "cosmic"}
     with dashboard(source, demo=True) as client:
         assert len(client.get(url).json()["characters"]) == 24
 

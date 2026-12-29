@@ -2,6 +2,10 @@
 
 ## 0.4-alpha-SNAPSHOT (unreleased)
 
+- Choose Classic, Energetic, Calm, Robotic, Botanical, Cosmic or Static for each custom character. Existing portraits default to Classic.
+- Preview states and replay completion and error effects in the Character Library without changing agent activity. Dashboard motion preferences apply to previews too.
+- Save a preset with a character in the local library or specify it in a roster. Existing teams and assignments continue to work.
+
 ## 0.3-alpha (2026-12-28)
 
 - Added status-driven portrait animations to live and demo cards, including one-time completion and error effects. Existing characters and custom portraits work without new artwork.

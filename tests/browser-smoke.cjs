@@ -68,6 +68,40 @@ with socket.socket() as sock:
     await library.locator('img').evaluateAll(images => Promise.all(images.map(i => i.decode())));
     assert.equal(await library.locator('img').count() >= 24, true);
     failures.push(...await audit());
+    await library.getByRole('button', {name: /New character/}).click();
+    const editor = library.locator('.animation-editor');
+    const selector = editor.getByLabel('Animation preset');
+    const preview = editor.locator('app-animated-avatar');
+    const states = editor.locator('.preview-controls button');
+    const animationNames = () => preview.evaluate(el =>
+      el.getAnimations({subtree: true}).map(animation => animation.animationName));
+    await preview.locator('img').evaluate(image => image.decode());
+    failures.push(...await audit());
+    for (const id of ['classic', 'energetic', 'calm', 'robotic', 'botanical', 'cosmic', 'static']) {
+      await selector.selectOption(id);
+      await preview.locator('.preset-' + id).waitFor({ timeout: 3000 });
+      for (const [index, status] of ['idle', 'thinking', 'tool', 'done', 'error', 'idle'].entries()) {
+        await states.nth(index).click();
+        await preview.locator('.status-orbit.' + status).waitFor({timeout: 3000});
+        if (status === 'done') await editor.getByRole('button', {name: 'Replay'}).click();
+        const names = await animationNames();
+        assert.equal(names.length > 0, id !== 'static', id + ' ' + status + ' ' + names);
+        if (process.env.PRESET_SCREENSHOTS && ['tool', 'done'].includes(status)) {
+          await pause(150);
+          await editor.screenshot({path: process.env.PRESET_SCREENSHOTS + '-' + id + '-' + status + '.png'});
+        }
+      }
+    }
+    await page.emulateMedia({reducedMotion: 'reduce'});
+    await selector.selectOption('cosmic');
+    await states.nth(2).click();
+    assert.deepEqual(await animationNames(), []);
+    await page.setViewportSize({width: 390, height: 844});
+    assert(await editor.evaluate(el => el.scrollWidth <= el.clientWidth));
+    if (process.env.PRESET_SCREENSHOTS) await editor.screenshot({path: process.env.PRESET_SCREENSHOTS + '-mobile.png'});
+    await page.setViewportSize({width: 1280, height: 900});
+    await page.emulateMedia({reducedMotion: 'no-preference'});
+    await library.locator('.edit-form').getByRole('button', {name: 'Cancel'}).click();
     await library.getByRole('button',{name:/^Teams/}).first().click();
     await library.getByText('BASIL',{exact:true}).first().waitFor({timeout:5000});
     await library.locator('.team-summary').filter({hasText:'BASIL'}).click();

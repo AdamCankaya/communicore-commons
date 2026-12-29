@@ -12,6 +12,8 @@ import uuid
 from pathlib import Path
 from typing import Any
 
+from .roster import animation_config
+
 _THEMES = {
     "classic": "Classic",
     "pavilion": "Pavilion Crew",
@@ -76,6 +78,8 @@ class Library:
                     raise ValueError(f"character {item['id']} needs {key}")
             if not isinstance(item.get("role_tags", []), list):
                 raise ValueError("character role_tags must be an array")
+            if "animation" in item:
+                animation_config(item["animation"])
             if "portrait" in item:
                 Library._decode_portrait(item["portrait"])
         team_ids: set[str] = set()
@@ -132,6 +136,12 @@ class Library:
             loaded = json.loads(self.path.read_text(encoding="utf-8"))
         except (OSError, json.JSONDecodeError) as exc:
             raise ValueError(f"cannot read character library: {exc}") from exc
+        # Older/imported libraries can name a preset introduced after they
+        # were saved. Keep the character and use the documented Classic fallback.
+        if isinstance(loaded, dict) and isinstance(loaded.get("characters"), list):
+            for character in loaded["characters"]:
+                if isinstance(character, dict) and "animation" in character:
+                    character["animation"] = animation_config(character["animation"], importing=True)
         self._state = self._validate_state(loaded)
         self._disk_stamp = stamp
 
@@ -243,8 +253,9 @@ class Library:
                 state["characters"].append(item)
             else:
                 item["id"] = existing["id"]
-                if "portrait" not in item and "portrait" in existing:
-                    item["portrait"] = existing["portrait"]
+                for key in ("portrait", "animation"):
+                    if key not in item and key in existing:
+                        item[key] = existing[key]
                 state["characters"] = [item if candidate["id"] == item["id"] else candidate
                                         for candidate in state["characters"]]
         elif action == "team":
@@ -279,6 +290,8 @@ class Library:
     def _character_input(data: dict[str, Any]) -> dict[str, Any]:
         result = {key: data.get(key) for key in ("id", "name", "theme", "personality", "background")}
         result["role_tags"] = data.get("role_tags", [])
+        if "animation" in data:
+            result["animation"] = animation_config(data["animation"])
         for key in ("personality", "background"):
             result[key] = data.get(key, "")
         if result["id"] is not None and not _SAFE_ID.fullmatch(str(result["id"])):

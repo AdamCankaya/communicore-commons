@@ -47,10 +47,10 @@
 .status-orbit.tool { background: #205987; }
 .status-orbit.done { background: #217360; }
 .status-orbit.error { background: #a0444d; }
-.effect-idle .portrait-motion { animation: cc-breathe 5s ease-in-out infinite; animation-delay: var(--stagger, 0s); }
-.effect-thinking .portrait-motion { animation: cc-think 2.8s ease-in-out infinite; animation-delay: var(--stagger, 0s); }
-.effect-tool .portrait-motion { animation: cc-tool 1.7s ease-in-out infinite; animation-delay: var(--stagger, 0s); }
-.effect-tool::after { border: 2px dashed #67d9d1; animation: cc-ring 4s linear infinite; animation-delay: var(--stagger, 0s); }
+.effect-idle .portrait-motion { animation: cc-breathe calc(5s / var(--speed)) ease-in-out infinite; animation-delay: var(--stagger, 0s); }
+.effect-thinking .portrait-motion { animation: cc-think calc(2.8s / var(--speed)) ease-in-out infinite; animation-delay: var(--stagger, 0s); }
+.effect-tool .portrait-motion { animation: cc-tool calc(1.7s / var(--speed)) ease-in-out infinite; animation-delay: var(--stagger, 0s); }
+.effect-tool::after { border: 2px dashed #67d9d1; animation: cc-ring calc(4s / var(--speed)) linear infinite; animation-delay: var(--stagger, 0s); }
 .thought-dots {
   position: absolute;
   z-index: 2;
@@ -67,11 +67,11 @@
 }
 .thought-dots i { width: 4px; height: 4px; border-radius: 50%; background: #9de7dc; transform: translateY(2px); }
 .effect-thinking .thought-dots { opacity: 1; }
-.effect-thinking .thought-dots i { animation: cc-dot 1.15s ease-in-out infinite; animation-delay: var(--stagger, 0s); }
+.effect-thinking .thought-dots i { animation: cc-dot calc(1.15s / var(--speed)) ease-in-out infinite; animation-delay: var(--stagger, 0s); }
 .effect-thinking .thought-dots i:nth-child(2) { animation-delay: calc(var(--stagger, 0s) + 130ms); }
 .effect-thinking .thought-dots i:nth-child(3) { animation-delay: calc(var(--stagger, 0s) + 260ms); }
-.effect-done .portrait-motion { animation: cc-celebrate 720ms cubic-bezier(.2,.75,.25,1) 1; }
-.effect-error .portrait-motion { animation: cc-shake 520ms ease-in-out 1; }
+.effect-done .portrait-motion { animation: cc-celebrate calc(720ms / var(--speed)) cubic-bezier(.2,.75,.25,1) 1; }
+.effect-error .portrait-motion { animation: cc-shake calc(520ms / var(--speed)) ease-in-out 1; }
 .effect-error .burst {
   border: 2px solid #ff6572;
   border-radius: 50%;
@@ -97,9 +97,9 @@
 .motion-subtle { --bounce: -3px; --shake: 1px; --burst: -6px; }
 .motion-off .portrait-motion, .motion-off::after, .motion-off .thought-dots i, .motion-off .burst, .motion-off .burst i { animation: none !important; }
 .document-hidden .portrait-motion, .document-hidden::after, .document-hidden .thought-dots i { animation-play-state: paused !important; }
-@keyframes cc-breathe { 0%, 100% { transform: scale(1); } 50% { transform: scale(1.025); } }
-@keyframes cc-think { 0%, 100% { transform: rotate(-1deg) translateY(0); } 50% { transform: rotate(1deg) translateY(-2px); } }
-@keyframes cc-tool { 0%, 100% { transform: translateY(0) rotate(0); } 25% { transform: translateY(-2px) rotate(-1deg); } 75% { transform: translateY(1px) rotate(1deg); } }
+@keyframes cc-breathe { 0%, 100% { transform: scale(1); } 50% { transform: scale(calc(1 + .025 * var(--intensity))); } }
+@keyframes cc-think { 0%, 100% { transform: rotate(calc(-1deg * var(--intensity))) translateY(0); } 50% { transform: rotate(calc(1deg * var(--intensity))) translateY(calc(-2px * var(--intensity))); } }
+@keyframes cc-tool { 0%, 100% { transform: translateY(0) rotate(0); } 25% { transform: translateY(calc(-2px * var(--intensity))) rotate(calc(-1deg * var(--intensity))); } 75% { transform: translateY(calc(1px * var(--intensity))) rotate(calc(1deg * var(--intensity))); } }
 @keyframes cc-ring { to { transform: rotate(360deg); } }
 @keyframes cc-dot { 0%, 65%, 100% { opacity: .45; transform: translateY(2px); } 30% { opacity: 1; transform: translateY(-3px); } }
 @keyframes cc-breathe-subtle { 0%, 100% { transform: scale(1); } 50% { transform: scale(1.012); } }
@@ -110,3 +110,46 @@
 @keyframes cc-red-pulse { 45% { opacity: 1; } }
 @keyframes cc-spark { 0% { opacity: 0; transform: scale(.3) translateY(0); } 25% { opacity: 1; } 100% { opacity: 0; transform: scale(1.2) translateY(var(--burst, -12px)); } }
 @media (max-width: 640px) { .avatar-frame { width: 91px; height: 91px; flex-basis: 91px; } .avatar { width: 73px; height: 73px; } .portrait-motion { width: 73px; height: 73px; } }
+
+/* Shared state keyframes inherit the selected style's timing and amplitude. */
+.avatar-frame { --bounce: calc(-9px * var(--intensity)); --shake: calc(3px * var(--intensity)); }
+.ease-spring.effect-done .portrait-motion { animation-timing-function: cubic-bezier(.25,.8,.4,1.45); }
+.ease-step .portrait-motion, .ease-step.effect-tool::after { animation-timing-function: steps(5, end); }
+.decor-scan.effect-tool::after { border-style: dotted; border-top: 3px solid #72fff4; }
+.decor-glow.effect-done .portrait-motion { animation-name: cc-glow; }
+.decor-glow.effect-done .burst { display: none; }
+@keyframes cc-glow { 50% { box-shadow: 0 0 14px 4px #f4dcae88; } }
+
+.decorative { position: absolute; inset: 0; pointer-events: none; }
+.decorative i { position: absolute; }
+.decor-leaf .decorative i {
+  width: 13px; height: 8px; border-radius: 100% 0;
+  background: linear-gradient(35deg, #4bbb94 48%, #b9efb8 50%);
+  bottom: 12%; left: 10%; transform: rotate(30deg);
+}
+.decor-leaf .decorative i:nth-child(2) { bottom: 20%; left: 5%; transform: rotate(93deg); }
+.decor-leaf .decorative i:last-child { bottom: 78%; left: 79%; transform: rotate(-25deg); }
+.decor-leaf.effect-idle .portrait-motion { transform-origin: bottom; animation-name: cc-grow; }
+@keyframes cc-grow { 50% { transform: rotate(2deg) scale(1.035); } }
+.decor-leaf .burst i {
+  width: 6px; height: 6px;
+  box-shadow: 0 -4px #ffb3c8, 4px 0 #ffb3c8, 0 4px #ffb3c8, -4px 0 #ffb3c8;
+}
+.decor-star.effect-idle .portrait-motion { animation-name: cc-float; }
+@keyframes cc-float { 50% { transform: translateY(-4px); } }
+.decor-star .decorative { animation: cc-ring 14s linear var(--stagger) infinite; }
+.decor-star .decorative i {
+  width: 6px; height: 6px; top: -2%; left: 49%;
+  background: #d3caff; border-radius: 50%; box-shadow: 0 0 7px 2px #a593ff;
+}
+.decor-star .decorative i:nth-child(2) { top: 75%; left: 90%; }
+.decor-star .decorative i:last-child { top: 70%; left: 2%; }
+.decor-star .burst i {
+  width: 15px; height: 15px; border-radius: 0;
+  clip-path: polygon(50% 0,62% 38%,100% 50%,62% 62%,50% 100%,38% 62%,0 50%,38% 38%);
+}
+.avatar-frame.motion-subtle { --bounce: -3px; --shake: 1px; }
+.motion-subtle .decorative { animation: none; }
+.motion-subtle.effect-idle .portrait-motion { animation-name: cc-breathe-subtle; }
+.document-hidden .decorative { animation-play-state: paused; }
+.motion-off .decorative, .preset-static .decorative { display: none; animation: none; }

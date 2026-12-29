@@ -26,6 +26,19 @@ def test_workspace_roots_required(tmp_path):
         config.load(path)
 
 
+def test_imported_roster_animation(tmp_path):
+    from dataclasses import replace
+    cfg = replace(config.load(ROOT / "config.example.toml"), roster=tmp_path / "roster.json")
+    people = json.loads((ROOT / "agents.roster.json").read_text(encoding="utf-8"))
+    people[0]["animation"] = {"preset": "robotic"}
+    people[1]["animation"] = {"preset": "future"}
+    cfg.roster.write_text(json.dumps(people), encoding="utf-8")
+    loaded = roster.load(cfg)
+    assert loaded[0]["animation"] == {"preset": "robotic"}
+    assert loaded[1]["animation"] == {"preset": "classic"}
+    assert "animation" not in loaded[2]
+
+
 def test_roster_and_avatar_hash(tmp_path):
     cfg = config.Config("127.0.0.1", 4747, ROOT / "agents.roster.json", ROOT / "assets/avatars", [], [], [tmp_path], 120, 100, True, True, ROOT / "config.example.toml")
     agents = roster.load(cfg)

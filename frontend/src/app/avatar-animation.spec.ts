@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
+  normalizePreset,
   phaseDelay,
   registerAnimationPreset,
   registerCharacterAnimationOverride,
@@ -7,6 +8,16 @@ import {
 } from "./avatar-animation";
 
 describe("avatar animation resolver", () => {
+  it("defaults unknown or malformed preset values to Classic", () => {
+    for (const value of [undefined, null, "", "unknown", "constructor", [], {}, "<script>", 1]) {
+      expect(normalizePreset(value)).toBe("classic");
+    }
+  });
+
+  it("keeps Static still even for one-shot states", () => {
+    expect(resolveAnimation("done", "a", "static")).toEqual({ effect: "still", once: false });
+  });
+
   it("maps missing and stale status to idle without a one-shot effect", () => {
     expect(resolveAnimation(undefined, "sprout")).toEqual({ effect: "idle", once: false });
     expect(resolveAnimation("stale", "sprout")).toEqual({ effect: "idle", once: false });

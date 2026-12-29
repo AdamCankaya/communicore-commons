@@ -6,6 +6,19 @@ from . import avatars
 from .config import Config
 
 
+ANIMATION_PRESETS = frozenset({"classic", "energetic", "calm", "robotic", "botanical", "cosmic", "static"})
+
+
+def animation_config(value: object, *, importing: bool = False) -> dict[str, str]:
+    """Only stored content may refer to a preset from a different version."""
+    if isinstance(value, dict) and set(value) == {"preset"} and isinstance(value["preset"], str):
+        if value["preset"] in ANIMATION_PRESETS:
+            return {"preset": value["preset"]}
+        if importing:
+            return {"preset": "classic"}
+    raise ValueError("invalid character animation configuration")
+
+
 def load(config: Config) -> list[dict]:
     try:
         data = json.loads(config.roster.read_text(encoding="utf-8"))
@@ -23,6 +36,8 @@ def load(config: Config) -> list[dict]:
         for item in data:
             if isinstance(item, dict):
                 item.pop("read_only", None)
+                if "animation" in item:
+                    item["animation"] = animation_config(item["animation"], importing=True)
     try:
         jsonschema.Draft202012Validator(schema).validate(data)
     except jsonschema.ValidationError as exc:

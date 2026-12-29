@@ -25,6 +25,8 @@ Project objects contain an opaque project `id`, display `label`, `teams`, active
 
 ## Demo Mode
 
+For a custom character, include an optional `animation` object in the `POST /api/library` body alongside `action`, `name` and other character fields. For example, `{"action":"character","name":"Fern","animation":{"preset":"botanical"}}` creates a character. Supply the existing character ID when editing. The only permitted key inside `animation` is `preset`, with one of `classic`, `energetic`, `calm`, `robotic`, `botanical`, `cosmic` or `static`. Invalid configurations are rejected on write. The optional object travels with the character in library and project responses. Missing or unrecognized presets display as Classic. Preview and replay are local UI actions and send no API requests.
+
 Demo Mode returns the same library and built-in teams. Character and team edits, project assignments and simulated activity stay in memory. Hook ingestion is disabled. No library file or binding database is written.
 
 ## Hook adapter
