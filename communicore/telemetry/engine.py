@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import hashlib
+import io
 import os
 import json
 import re
@@ -757,6 +758,138 @@ class Engine:
                     self._files[path] = ((stat.st_dev, stat.st_ino), stream.tell())
             except OSError:
                 continue
+        if refresh_titles:
+            self.refresh_title_matches()
+        return count
+
+    def read_batch(self, paths) -> list[dict]:
+        """Read newly appended JSONL bytes off the event loop without mutating Engine state."""
+        stale_cutoff = time.time() - max(3600, self.config.stale_timeout)
+        snapshot = {
+            path: (self._files.get(path), path in self._sessions)
+            for path in paths
+        }
+        return self._read_batch_io(snapshot, stale_cutoff)
+
+    @staticmethod
+    def _read_batch_io(snapshot: dict[Path, tuple[tuple[object, int] | None, bool]], stale_cutoff: float) -> list[dict]:
+        """Pure filesystem reader safe to execute inside asyncio.to_thread."""
+        results: list[dict] = []
+        for path, (previous, has_session) in snapshot.items():
+            try:
+                stat = path.stat()
+                dev_ino = (stat.st_dev, stat.st_ino)
+                initial = previous is None or previous[0] != dev_ino or stat.st_size < previous[1]
+                if initial:
+                    if stat.st_mtime < stale_cutoff:
+                        offset = stat.st_size
+                    else:
+                        offset = max(0, stat.st_size - 256 * 1024)
+                else:
+                    offset = previous[1]
+                if offset == stat.st_size and not (initial and offset):
+                    results.append({
+                        "path": path, "dev_ino": dev_ino, "initial": initial,
+                        "offset": offset, "end_offset": offset, "header": None,
+                        "tail": None, "skip_prev": False, "lines": [],
+                    })
+                    continue
+                header: bytes | None = None
+                tail: bytes | None = None
+                tail_truncated = False
+                skip_prev = False
+                lines: list[bytes] = []
+                end_offset = offset
+                with path.open("rb") as stream:
+                    need_header = (initial and offset and offset != stat.st_size) or (offset and not has_session and offset != stat.st_size)
+                    if need_header:
+                        first_line = stream.readline(2**20 + 1)
+                        header_rest = stream.read(256 * 1024)
+                        header = first_line + header_rest
+                        header_end = len(first_line)
+                        tail_limit = offset if offset else stat.st_size
+                        scan_start = max(header_end, tail_limit - 512 * 1024)
+                        if scan_start < tail_limit:
+                            tail_truncated = scan_start > header_end
+                            stream.seek(scan_start)
+                            tail = stream.read(tail_limit - scan_start)
+                    if initial and offset:
+                        stream.seek(offset - 1)
+                        skip_prev = stream.read(1) != b"\n"
+                    if offset != stat.st_size:
+                        stream.seek(offset)
+                        while stream.tell() - offset < 2**20:
+                            start = stream.tell()
+                            line = stream.readline(2**20 + 1)
+                            lines.append(line)
+                            if not line.endswith(b"\n"):
+                                if len(line) <= 2**20:
+                                    stream.seek(start)
+                                break
+                        end_offset = stream.tell()
+                results.append({
+                    "path": path, "dev_ino": dev_ino, "initial": initial,
+                    "offset": offset, "end_offset": end_offset, "header": header,
+                    "tail": tail, "skip_prev": skip_prev, "lines": lines,
+                    "tail_truncated": tail_truncated,
+                })
+            except OSError:
+                continue
+        return results
+
+    def apply_batch(self, batch: list[dict], *, refresh_titles: bool = False) -> int:
+        """Apply a read_batch result on the event loop."""
+        count = 0
+        for item in batch:
+            path: Path = item["path"]
+            if item["initial"]:
+                self._sessions.pop(path, None)
+                self._skip_partial.discard(path)
+                if item["skip_prev"]:
+                    self._skip_partial.add(path)
+            header: bytes | None = item.get("header")
+            if header is not None and path not in self._sessions:
+                header_stream = io.BytesIO(header)
+                self._parse_line(path, header_stream.readline(2**20 + 1), metadata_only=True)
+                meta = self._sessions.get(path)
+                if meta and meta.get("cwd"):
+                    cwd = Path(meta["cwd"])
+                    if cwd.is_absolute() and self._project_for(cwd.resolve()) is not None:
+                        header_end = header_stream.tell()
+                        limit = header_end + 256 * 1024
+                        while header_stream.tell() < limit:
+                            line = header_stream.readline(limit - header_stream.tell())
+                            if not line or not line.endswith(b"\n"):
+                                break
+                            try:
+                                record = json.loads(line)
+                            except (ValueError, RecursionError):
+                                break
+                            if not isinstance(record, dict) or record.get("type") == "session_meta":
+                                break
+                            if self._oversized_prompt(record, line):
+                                break
+                            self._capture_prompt(meta, record)
+                            if "prompt_profile" in meta:
+                                break
+                        meta.setdefault("prompt_profile", {})
+                        tail: bytes | None = item.get("tail")
+                        if tail:
+                            tail_stream = io.BytesIO(tail)
+                            start_offset = 1 if item.get("tail_truncated") else 0
+                            self._recover_latest_turn_context(tail_stream, start_offset, meta)
+            for line in item["lines"]:
+                if len(line) > 2**20:
+                    self._sessions.get(path, {}).setdefault("prompt_profile", {})
+                if not line.endswith(b"\n"):
+                    if len(line) > 2**20:
+                        self._skip_partial.add(path)
+                    break
+                if path in self._skip_partial:
+                    self._skip_partial.remove(path)
+                    continue
+                count += self._parse_line(path, line)
+            self._files[path] = (item["dev_ino"], item["end_offset"])
         if refresh_titles:
             self.refresh_title_matches()
         return count

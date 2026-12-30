@@ -49,7 +49,8 @@ def main():
         else:
             print(f"Live Mode - validated {len(people)} characters and {len(settings.workspaces)} project(s).")
         if not demo:
-            for warning in doctor.check(settings):
+            warnings = doctor.check(settings, check_port=True) if args.command == "doctor" else doctor.check(settings)
+            for warning in warnings:
                 print("Warning:", warning)
         if args.command == "doctor":
             return 0

@@ -32,13 +32,13 @@ def test_cancel_returns_none():
         assert folder_picker.choose_folder() is None
 
 
-@pytest.mark.parametrize("failure", [
-    OSError("private system details"),
-    subprocess.TimeoutExpired("picker", 120),
+@pytest.mark.parametrize("failure,pattern", [
+    (OSError("private system details"), "could not be opened"),
+    (subprocess.TimeoutExpired("picker", 120), "timed out"),
 ])
-def test_launch_failures_hide_details(failure):
+def test_launch_failures_hide_details(failure, pattern):
     with patch.object(folder_picker.subprocess, "run", side_effect=failure):
-        with pytest.raises(RuntimeError, match="could not be opened") as error:
+        with pytest.raises(RuntimeError, match=pattern) as error:
             folder_picker.choose_folder()
     assert "private system details" not in str(error.value)
 
@@ -55,5 +55,25 @@ def test_child_error_is_generic():
 def test_malformed_output_is_rejected(stdout):
     with patch.object(folder_picker.subprocess, "run",
                       return_value=SimpleNamespace(returncode=0, stdout=stdout)):
-        with pytest.raises(RuntimeError, match="invalid selection"):
+        with pytest.raises(folder_picker.FolderPickerError, match="invalid selection") as error:
             folder_picker.choose_folder()
+    assert error.value.code == "invalid-output"
+
+
+@pytest.mark.parametrize("returncode,code,text", [
+    (folder_picker._EXIT_TK_MISSING, "tk-missing", "Tk support is unavailable"),
+    (folder_picker._EXIT_NO_DISPLAY, "no-display", "No desktop display"),
+])
+def test_structured_picker_error_codes(returncode, code, text):
+    with patch.object(folder_picker.subprocess, "run",
+                      return_value=SimpleNamespace(returncode=returncode, stdout="")):
+        with pytest.raises(folder_picker.FolderPickerError, match=text) as error:
+            folder_picker.choose_folder()
+    assert error.value.code == code
+
+
+def test_timeout_error_code():
+    with patch.object(folder_picker.subprocess, "run", side_effect=subprocess.TimeoutExpired("picker", 120)):
+        with pytest.raises(folder_picker.FolderPickerError, match="timed out") as error:
+            folder_picker.choose_folder()
+    assert error.value.code == "timeout"

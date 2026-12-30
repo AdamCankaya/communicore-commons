@@ -855,9 +855,10 @@ export class AppComponent implements OnInit {
       error: error => {
         this.projectBusy.set(false);
         this.projectMessage.set("");
+        const detail = typeof error?.error?.detail === "string" ? error.error.detail.trim() : "";
         this.projectError.set(error.status === 409
           ? "A folder picker is already open. Finish that selection or enter the path manually."
-          : "Could not open the folder picker. Enter the project folder path manually.");
+          : detail || "Could not open the folder picker. Enter the project folder path manually.");
         input.focus();
       },
     });

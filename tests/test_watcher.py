@@ -170,3 +170,27 @@ def test_only_observed_rollouts_receive_redacted_titles(reader, tmp_path):
     index.unlink()
     reader.poll()
     assert reader.snapshot()[0]["thread_title"] is None
+
+
+def test_read_batch_and_apply_batch_recover_prompt_and_turn_context(tmp_path, reader):
+    path = tmp_path / "rollout-batch.jsonl"
+    meta = row(type="session_meta", payload=dict(id="batch-thread", cwd=str(tmp_path / "project")))
+    prompt = row(type="event_msg", payload=dict(type="user_message", message="You are a careful Python developer specializing in testing."))
+    ctx = row(type="turn_context", payload=dict(
+        turn_id="t0", sandbox_policy={"type": "read-only"}, approval_policy="on-request", model="gpt-5-codex"
+    ))
+    padding = row(type="response_item", payload={"output": "x" * 300000})
+    follow = row(type="event_msg", payload=dict(type="user_message", message="Run checks"))
+    path.write_text(meta + prompt + ctx + padding + follow, encoding="utf-8")
+
+    batch = reader.read_batch([path])
+    assert reader.snapshot() == []  # read_batch must not mutate Engine state
+    applied = reader.apply_batch(batch)
+    assert applied == 1
+    state, = reader.snapshot()
+    assert state["runtime_id"] == "batch-thread"
+    assert state["sandbox_mode"] == "read-only"
+    assert state["approval_policy"] == "on-request"
+    assert state["model"] == "gpt-5-codex"
+    assert "Developer" in state["prompt_profile"]["roles"]
+    assert "Testing" in state["prompt_profile"]["specialties"]

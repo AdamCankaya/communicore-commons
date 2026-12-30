@@ -7,12 +7,31 @@ import subprocess
 import sys
 
 _TIMEOUT_SECONDS = 120
-_PICKER_SCRIPT = """
-import json
-import tkinter as tk
-from tkinter import filedialog
+_EXIT_TK_MISSING = 10
+_EXIT_NO_DISPLAY = 11
 
-root = tk.Tk()
+_ERROR_MESSAGES = {
+    "tk-missing": "Python Tk support is unavailable. Enter the project folder path manually.",
+    "no-display": "No desktop display is available for the folder picker. Enter the project folder path manually.",
+    "timeout": "The folder picker timed out. Enter the project folder path manually.",
+    "launch-failed": "The folder picker could not be opened. Enter the project folder path manually.",
+    "invalid-output": "The folder picker returned an invalid selection.",
+}
+
+_PICKER_SCRIPT = f"""
+import json
+import sys
+try:
+    import tkinter as tk
+    from tkinter import filedialog
+except ModuleNotFoundError:
+    sys.exit({_EXIT_TK_MISSING})
+
+try:
+    root = tk.Tk()
+except tk.TclError:
+    sys.exit({_EXIT_NO_DISPLAY})
+
 root.withdraw()
 root.attributes("-topmost", True)
 root.update_idletasks()
@@ -20,6 +39,14 @@ selected = filedialog.askdirectory(parent=root, title="Choose a project folder",
 root.destroy()
 print(json.dumps(selected or ""))
 """
+
+
+class FolderPickerError(RuntimeError):
+    """Structured error raised when the native folder picker cannot run."""
+
+    def __init__(self, code: str, message: str | None = None) -> None:
+        self.code = code
+        super().__init__(message or _ERROR_MESSAGES.get(code, _ERROR_MESSAGES["launch-failed"]))
 
 
 def choose_folder() -> str | None:
@@ -38,14 +65,20 @@ def choose_folder() -> str | None:
             [sys.executable, "-I", "-c", _PICKER_SCRIPT],
             **options,
         )
-    except (OSError, subprocess.TimeoutExpired):
-        raise RuntimeError("The folder picker could not be opened.") from None
+    except subprocess.TimeoutExpired:
+        raise FolderPickerError("timeout") from None
+    except OSError:
+        raise FolderPickerError("launch-failed") from None
+    if result.returncode == _EXIT_TK_MISSING:
+        raise FolderPickerError("tk-missing")
+    if result.returncode == _EXIT_NO_DISPLAY:
+        raise FolderPickerError("no-display")
     if result.returncode != 0:
-        raise RuntimeError("The folder picker could not be opened.")
+        raise FolderPickerError("launch-failed")
     try:
         selected = json.loads(result.stdout)
     except (TypeError, json.JSONDecodeError):
-        raise RuntimeError("The folder picker returned an invalid selection.") from None
+        raise FolderPickerError("invalid-output") from None
     if not isinstance(selected, str):
-        raise RuntimeError("The folder picker returned an invalid selection.")
+        raise FolderPickerError("invalid-output")
     return selected or None

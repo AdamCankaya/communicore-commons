@@ -5,6 +5,7 @@ import json
 import secrets
 import shutil
 import sqlite3
+import time
 from contextlib import asynccontextmanager, closing, suppress
 from datetime import UTC, datetime
 from dataclasses import replace
@@ -110,25 +111,31 @@ def create_app(config, directory: Path, demo=False):
     library.reload(profiles)
     library_warning = False
 
-    def source_stamp():
-        paths = {library.path}
-        for key, (members, _) in profiles.items():
-            paths.add(choices[key].roster)
-            paths.update(choices[key].avatars / member["avatar"] for member in members)
-        teams = library.teams(profiles) if not demo else None
-        for root in config.workspaces:
-            if demo:
-                continue
+    def _compute_stamp(paths_set, workspaces, teams, redact_env, redact_paths):
+        paths = set(paths_set)
+        for root in workspaces:
             guide = load_project_guide(
                 root,
                 teams=teams,
-                redact_env=config.redact_env,
-                redact_paths=config.redact_paths,
+                redact_env=redact_env,
+                redact_paths=redact_paths,
             )
             if guide is not None:
                 paths.update(guide.source_files)
         return {path: (stat.st_mtime_ns, stat.st_size) for path in paths
                 if path.is_file() and (stat := path.stat())}
+
+    def source_stamp_inputs():
+        paths = {library.path}
+        for key, (members, _) in profiles.items():
+            paths.add(choices[key].roster)
+            paths.update(choices[key].avatars / member["avatar"] for member in members)
+        teams = library.teams(profiles) if not demo else None
+        workspaces = [] if demo else list(config.workspaces)
+        return paths, workspaces, teams, config.redact_env, config.redact_paths
+
+    def source_stamp():
+        return _compute_stamp(*source_stamp_inputs())
 
     stamp = {} if demo else source_stamp()
 
@@ -183,12 +190,12 @@ def create_app(config, directory: Path, demo=False):
                     now = asyncio.get_running_loop().time()
                     if now >= next_scan:
                         try:
-                            current = source_stamp()
+                            current = await asyncio.to_thread(_compute_stamp, *source_stamp_inputs())
                             if current != stamp:
-                                updated = load_profiles(active, overrides)
+                                updated = await asyncio.to_thread(load_profiles, active, overrides)
                                 library.reload(updated)
                                 install_profiles(updated)
-                                stamp = source_stamp()
+                                stamp = await asyncio.to_thread(_compute_stamp, *source_stamp_inputs())
                             library_warning = False
                         except (ValueError, OSError):
                             # Retain the last good library even during partial editor writes.
@@ -196,7 +203,11 @@ def create_app(config, directory: Path, demo=False):
                         paths = await asyncio.to_thread(engine.discover)
                         next_scan = now + 4
                     for start in range(0, len(paths), 32):
-                        engine.poll(paths[start:start + 32], refresh_titles=False)
+                        chunk = paths[start:start + 32]
+                        snapshot = {path: (engine._files.get(path), path in engine._sessions) for path in chunk}
+                        stale_cutoff = time.time() - max(3600, engine.config.stale_timeout)
+                        batch = await asyncio.to_thread(engine._read_batch_io, snapshot, stale_cutoff)
+                        engine.apply_batch(batch, refresh_titles=False)
                         await asyncio.sleep(0)
                     engine.refresh_title_matches()
                 engine.reap()
@@ -277,7 +288,7 @@ def create_app(config, directory: Path, demo=False):
 
     @app.get("/api/diagnostics")
     async def diagnostics():
-        warnings = [] if demo else doctor.check(replace(choices[active], workspaces=config.workspaces))
+        warnings = [] if demo else doctor.check(replace(choices[active], workspaces=config.workspaces), check_guides=False)
         if not demo:
             for root in config.workspaces:
                 mapped = project_guide(root)
@@ -514,6 +525,8 @@ def create_app(config, directory: Path, demo=False):
             raise HTTPException(409, "A folder picker is already open.")
         try:
             return {"path": folder_picker.choose_folder()}
+        except folder_picker.FolderPickerError as exc:
+            raise HTTPException(503, str(exc)) from None
         except RuntimeError:
             raise HTTPException(503, "Folder picker unavailable. Enter a path manually.") from None
         finally:
