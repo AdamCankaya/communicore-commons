@@ -19,6 +19,17 @@ export interface Persona {
   personality: string;
   background: string;
   role_tags: string[];
+  guide_role?: string;
+  guide_source?: string;
+}
+export interface ProjectGuide {
+  filename: string;
+  entries_found?: number;
+  matched_count?: number;
+  unmatched_names?: string[];
+  matched_teams?: string[];
+  sources?: string[];
+  error?: string;
 }
 export interface Live {
   ambiguous?: boolean;
@@ -27,6 +38,11 @@ export interface Live {
   thread_title?: string | null;
   ide_open?: boolean | null;
   read_only?: boolean | null;
+  sandbox_mode?: string | null;
+  approval_policy?: string | null;
+  network_access?: boolean | null;
+  model?: string;
+  session_source?: string;
   agent_id: string;
   runtime_id: string;
   workspace: string;
@@ -57,6 +73,7 @@ export interface Project {
   available: boolean;
   inherits: boolean;
   personas: Persona[];
+  guide?: ProjectGuide;
 }
 export interface Team {
   id: string;

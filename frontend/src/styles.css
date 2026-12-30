@@ -36,6 +36,9 @@
 .project-row { display: grid; grid-template-columns: minmax(170px, 1fr) minmax(0, 1fr) minmax(145px, 210px) auto; align-items: center; gap: 12px; padding: 10px 0; border-bottom: 1px solid #394675 }
 .project-focus { display: grid; gap: 4px; justify-self: start; border: 0; background: transparent; color: #fff1ce; text-align: left; cursor: pointer }
 .project-focus span { color: #ded3b5; font-size: 12px }
+.project-guide-badge { width: fit-content; margin-top: 2px; padding: 2px 7px; border: 1px solid #4bb7ae; border-radius: 12px; background: #133452; color: #a4f2df; font: 11px var(--mono) }
+.project-guide-error { border-color: #c96f6b; background: #4a2333; color: #ffd4c9 }
+.project-help code { padding: 1px 4px; border-radius: 3px; background: #0f1e45; color: #ffe08d; font: 11px var(--mono) }
 .project-row > label { display: block }
 .project-row select { width: 100% }
 .remove-project { background: transparent; color: #fff1ce; border-color: #a9b4cc }
@@ -434,6 +437,8 @@ main { width: min(1440px, 100%); margin: 0 auto; padding: 0 clamp(22px, 5vw, 70p
 .assign-row select { width: min(100%, 265px); max-width: 100% }
 .assignment-note { flex: 1 1 155px; color: #e0d7c4; font-size: 12px; line-height: 1.5 }
 .agent-identity { display: block; margin: 4px 0 8px; color: #ffe3a1; font: 13px/1.4 var(--mono); overflow-wrap: anywhere }
+.guide-role { display: -webkit-box; overflow: hidden; margin: 2px 0 6px; color: #c7e6e0; font-size: 12px; line-height: 1.4; -webkit-box-orient: vertical; -webkit-line-clamp: 2 }
+.drawer-section .eyebrow span { color: #ffe08d }
 .binding-error { margin: 10px 0 0; padding: 10px 12px; border-left: 3px solid #ff9b8a; color: #ffe0d9; background: #632d3a; font-size: 13px; line-height: 1.5 }
 .project-collapse { padding: 8px 12px; border: 1px solid #9b8b69; border-radius: 4px 10px; background: #182d53; color: #fff0cf; font: 11px var(--mono); cursor: pointer }
 .project-collapse:hover, .project-collapse:focus-visible { border-color: #ffe3a1; background: #24416d }

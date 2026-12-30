@@ -146,7 +146,16 @@ export class AgentStoreService {
       }
       return {
         ...current,
-        [key]: { ...old, ...item, tool: item.tool, read_only: item.read_only ?? null, history },
+        [key]: {
+          ...old,
+          ...item,
+          tool: item.tool,
+          read_only: item.read_only ?? null,
+          sandbox_mode: item.sandbox_mode ?? null,
+          approval_policy: item.approval_policy ?? null,
+          network_access: item.network_access ?? null,
+          history,
+        },
       };
     });
   }

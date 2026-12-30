@@ -39,7 +39,7 @@ CommuniCore targets **IntelliJ IDEA with Codex**. Local Codex logs show conversa
 1. Double-click **Start-CommuniCore.bat** on Windows or run `sh start.sh` on macOS or Linux. The first live launch asks for Codex session folders, project folders and privacy settings. It saves these in `config.toml`. Character and avatar setup happens in the dashboard.
 2. For **Codex log/event folders**, accept the detected sessions folder if correct. The usual location is `%USERPROFILE%\.codex\sessions` on Windows or `~/.codex/sessions` on macOS and Linux. If you use a custom Codex home, enter its `sessions` folder. Leave **IntelliJ JSONL folders** blank unless you have compatible exports. Ordinary `idea.log` files are unsupported.
 3. For **Project folders to monitor**, enter the full path to the project where your agents work, such as `C:\Projects\Orchard`. The suggested folder is the launch directory. Replace it if your work is elsewhere. Separate multiple roots with commas. Press Enter to accept the remaining setup defaults. You can add a recurring team after launch.
-4. Start a task in Codex in the selected project. Look for **Live Mode** and a character showing that task. Under **Monitored Projects**, select **Browse** to choose an existing project folder or type its full path. Choose a team if needed, then select **Add project** to start monitoring. Browse requires a desktop session and Python's Tk support on the computer running CommuniCore.
+4. Start a task in Codex in the selected project. Look for **Live Mode** and a character showing that task. Under **Monitored Projects**, select **Browse** to choose an existing project folder or type its full path. Choose a team if needed, then select **Add project** to start monitoring. If the folder contains `AGENTS.md` or `agents.md`, CommuniCore reads it automatically to map documented character roles, personalities, backgrounds and matching teams. Browse requires a desktop session and Python's Tk support on the computer running CommuniCore.
 
 ![Live Mode showing an example Orchard project and Add project controls](docs/images/connect.png)
 
@@ -58,12 +58,23 @@ Open **Character Library** to browse one library organized into themes. Classic,
 ### Assign a recurring team
 
 1. Add the existing project under **Monitored Projects**.
-2. Choose **+ Add team** and select BASIL, Classic, Pavilion Crew, or one of your custom teams. New projects start with no team unless you choose one.
+2. Choose **+ Add team** and select BASIL, Classic, Pavilion Crew, or one of your custom teams. New projects without an `AGENTS.md` start with no team unless you choose one. When adding a folder that contains `AGENTS.md` (or `agents.md`), CommuniCore auto-selects matching teams unless you pick a team explicitly.
 3. Start or resume agent conversations. The dashboard matches exact character names and team aliases. An assigned team reserves its characters for those matches.
 4. Check detected and matched counts. Only conversations CommuniCore detects receive cards. A partial BASIL session shows its detected agents, not eight placeholders.
 5. Open **Manage Agents** to choose which conversations appear. Assignments and team choices persist across restarts.
 
 ![A project assigned the BASIL team](docs/images/roster.png)
+
+### Project `AGENTS.md` mapping
+
+If a monitored project root contains `AGENTS.md` (case-insensitive, such as `agents.md`), CommuniCore reads it automatically when the folder is added and whenever the file changes. It supports:
+
+- **Markdown tables** with columns for ID/slot, Name/Agent, Role, Personality, Background/Description, Code/Tags, and Aliases/Thread titles.
+- **Heading-per-agent sections** (such as `### 01 — Atlas | Data Acquisition & Clinical Endpoints`) with bulleted `**Role:**`, `**Personality:**`, `**Background:**`, and `**Aliases:**` fields or short prose.
+- **Bullet-list rosters** under a team or agents heading, with inline or nested fields.
+- **Referenced in-repo guide files** linked from `AGENTS.md` (up to 2 hops and 16 files inside the project root), such as `INVESTIGATOR_GUIDE.md`, `TEAM_DIRECTORY.md`, `PERSONALITY.md`, and structured `agent_registry.json` files.
+
+Matched entries update that project's character cards and add a **Project Guide** section inside **Pavilion Notes** without altering the global Character Library or other projects. Under **Monitored Projects**, each project row shows how many guide entries matched (for example, `agents.md · 8/8 mapped`). Fenced code blocks are skipped, extracted text is redacted, and files over 256 KiB are rejected with a diagnostic warning. Text such as `(Read-Only)` in `AGENTS.md` is display-only and never sets the telemetry `READ ONLY` permission badge. Demo Mode never reads local `AGENTS.md` files.
 
 ### Customize characters and teams
 
@@ -85,7 +96,7 @@ CommuniCore uses this order for detected conversations:
 
 1. Restore a saved manual assignment.
 2. Restore an existing valid assignment.
-3. Match an exact configured team alias, character name, or conversation title.
+3. Match an exact configured team alias, `AGENTS.md` alias, character name, or conversation title.
 4. Match a unique exact character name across the library.
 5. Show an unassigned conversation with a generic portrait if there is no unique match.
 

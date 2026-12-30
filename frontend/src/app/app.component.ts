@@ -15,7 +15,7 @@ import {
   AgentStreamService,
   RosterConfigService,
 } from "./services";
-import { Live, Persona, Project, WorkspacesPayload, statusLabel } from "./models";
+import { Live, Persona, Project, ProjectGuide, WorkspacesPayload, statusLabel } from "./models";
 import { AgentVisibilityComponent, AgentVisibilityService } from "./agent-visibility";
 import { CharacterLibraryComponent } from "./character-library";
 import { AnimatedAvatarComponent } from "./animated-avatar";
@@ -129,12 +129,15 @@ import { MotionPickerComponent, MotionPreference } from "./motion-preference";
           </label>
           <button type="submit" [disabled]="projectBusy()">Add project</button>
         </form>
-        <p id="project-help" class="project-help">Only folders you add here are monitored. Removing a project stops monitoring it and keeps its files intact.</p>
+        <p id="project-help" class="project-help">Only folders you add here are monitored. If a folder contains <code>AGENTS.md</code> or <code>agents.md</code>, CommuniCore maps its documented character roles, personalities, and matching teams automatically. Removing a project stops monitoring it and keeps its files intact.</p>
         <div class="project-list">
           @for (project of projects(); track project.id) {
             <div class="project-row">
               <button class="project-focus" [title]="project.label" (click)="selectProject(project)" [attr.aria-label]="'Show ' + projectName(project.label) + ' project'">
                 <b>{{ projectName(project.label) }}</b><span>{{ project.detected }} detected &middot; {{ project.matched }} matched &middot; {{ project.active }} active · {{ project.available ? "watching" : "unavailable" }}</span>
+                @if (project.guide; as guide) {
+                  <small class="project-guide-badge" [class.project-guide-error]="!!guide.error" [attr.title]="guideTooltip(guide)">{{ guideLabel(guide) }}</small>
+                }
               </button>
               <div class="team-chips">
                 @for (team of library().teams; track team.id) {
@@ -225,6 +228,9 @@ import { MotionPickerComponent, MotionPreference } from "./motion-preference";
                   <span class="agent-identity">{{ identity }}</span>
                 }
               }
+              @if (entry.persona.guide_role) {
+                <span class="guide-role">{{ entry.persona.guide_role }}</span>
+              }
               @if (entry.live?.ambiguous || entry.live?.review_assignment) { <span class="assignment-note">Match needs review</span> }
               <span class="state-line"
                 ><span class="state-icon" aria-hidden="true"
@@ -314,10 +320,20 @@ import { MotionPickerComponent, MotionPreference } from "./motion-preference";
             <p>{{ item.persona.background || "No backstory added." }}</p>
           </div>
         } @else {
+          @if (item.persona.guide_source || item.persona.guide_role) {
+            <div class="drawer-section">
+              <div class="eyebrow">PROJECT GUIDE <span>· {{ item.persona.guide_source || "AGENTS.md" }}</span></div>
+              @if (item.persona.guide_role) { <p>Role · {{ item.persona.guide_role }}</p> }
+              @if (item.persona.role_tags.length) { <p>Specialties · {{ item.persona.role_tags.join(" · ") }}</p> }
+              @if (item.persona.personality) { <p>Personality · {{ item.persona.personality }}</p> }
+              @if (item.persona.background) { <p>Background · {{ item.persona.background }}</p> }
+            </div>
+          }
           <div class="drawer-section">
             <div class="eyebrow">AGENT CAPABILITIES</div>
-            <p>Codex role · {{ item.live?.agent_role || "Not reported" }}</p>
-            <p>File access · {{ item.live?.read_only === true ? "READ ONLY" : item.live?.read_only === false ? "Writable sandbox" : "Not reported" }}</p>
+            <p>Codex role · {{ codexRoleLabel(item) }}</p>
+            <p>File access · {{ fileAccessLabel(item.live) }}</p>
+            @if (item.live?.model) { <p>Model · {{ item.live?.model }}</p> }
             <p>Recently used tools · {{ item.tools || "None observed" }}</p>
           </div>
           <div class="drawer-section">
@@ -555,6 +571,20 @@ export class AppComponent implements OnInit {
   projectName(label: string): string {
     return projectDisplayName(label, this.projects());
   }
+  guideLabel(guide: ProjectGuide): string {
+    if (guide.error) return `${guide.filename} · unreadable`;
+    return `${guide.filename} · ${guide.matched_count ?? 0}/${guide.entries_found ?? 0} mapped`;
+  }
+  guideTooltip(guide: ProjectGuide): string {
+    if (guide.error) return guide.error;
+    const sources = guide.sources?.length ? `Sources: ${guide.sources.join(", ")}` : "";
+    if (guide.unmatched_names?.length) {
+      const unmatched = `Unmatched in ${guide.filename}: ${guide.unmatched_names.join(", ")}`;
+      return sources ? `${unmatched} · ${sources}` : unmatched;
+    }
+    const base = `Mapped ${guide.matched_count ?? 0} ${guide.matched_count === 1 ? "character" : "characters"} from ${guide.filename}`;
+    return sources ? `${base} · ${sources}` : base;
+  }
   workspaceNames(): string[] {
     return this.projects().map(p => p.label).sort();
   }
@@ -566,6 +596,45 @@ export class AppComponent implements OnInit {
     const role = agent?.agent_role?.trim() ?? "";
     // A role name alone cannot establish sandbox permissions.
     return /^read[\s_-]*only$/i.test(role) ? "" : role;
+  }
+
+  codexRoleLabel(item: { persona: Persona; live?: Live }): string {
+    const live = item.live;
+    if (live?.agent_role) return live.agent_role;
+    if (live?.is_subagent) return "Subagent (role not reported)";
+    const inferred = live?.prompt_profile?.roles?.[0];
+    if (inferred) return `${inferred} (inferred from prompt)`;
+    if (item.persona.guide_role) {
+      return `Top-level session · ${item.persona.guide_role} (from ${item.persona.guide_source || "AGENTS.md"})`;
+    }
+    if (live) {
+      return live.session_source ? `Top-level ${live.session_source} session` : "Top-level conversation";
+    }
+    return "Not reported";
+  }
+
+  fileAccessLabel(live?: Live): string {
+    let base: string;
+    if (live?.read_only === true) {
+      base = "READ ONLY";
+    } else if (live?.read_only === false) {
+      base = live.sandbox_mode === "danger-full-access" ? "Full access sandbox" : "Writable sandbox";
+    } else if (live?.sandbox_mode) {
+      base = live.sandbox_mode;
+    } else {
+      const sawEditTool = live?.history?.some(event =>
+        !!event.tool && /^(?:apply_patch|write_file|edit_file|replace_in_file|create_file|delete_file)$/i.test(event.tool),
+      );
+      base = sawEditTool ? "Not reported (edit tool observed)" : "Not reported by session";
+    }
+    const extras: string[] = [];
+    if (typeof live?.network_access === "boolean") {
+      extras.push(live.network_access ? "network on" : "network off");
+    }
+    if (live?.approval_policy) {
+      extras.push(`approval: ${live.approval_policy}`);
+    }
+    return extras.length ? `${base} · ${extras.join(" · ")}` : base;
   }
 
   conversationName(agent: Live): string {
@@ -650,7 +719,18 @@ export class AppComponent implements OnInit {
     if (!path || this.projectBusy()) return;
     this.projectBusy.set(true); this.projectError.set("");
     this.api.addWorkspace(path, team).subscribe({
-      next: payload => { this.workspacePayload.set(payload); this.projectBusy.set(false); form.reset(); this.projectMessage.set("Project added."); },
+      next: payload => {
+        this.workspacePayload.set(payload);
+        this.projectBusy.set(false);
+        form.reset();
+        const added = payload.projects?.[payload.projects.length - 1];
+        const guide = added?.guide;
+        this.projectMessage.set(
+          guide && !guide.error && guide.matched_count
+            ? `Project added. Mapped ${guide.matched_count} ${guide.matched_count === 1 ? "character" : "characters"} from ${guide.filename}.`
+            : "Project added.",
+        );
+      },
       error: () => { this.projectBusy.set(false); this.projectError.set("Could not add this project. Confirm the folder exists and is accessible."); },
     });
   }

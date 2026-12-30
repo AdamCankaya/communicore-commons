@@ -2,6 +2,15 @@
 
 Record the platform, versions and outcome for each check.
 
+## Project `AGENTS.md` mapping
+
+- [ ] Add a project folder containing an `agents.md` describing the eight BASIL agents with no team selected. Verify BASIL is auto-selected, the row shows `agents.md · 8/8 mapped`, live cards display mapped roles, and Pavilion Notes shows the **Project Guide** section.
+- [ ] Add a project with an explicit team selected while `AGENTS.md` exists. Verify the explicit team selection is preserved.
+- [ ] Remove an auto-assigned team chip and reload. Verify the team stays removed.
+- [ ] Edit and then delete a monitored project's `agents.md`. Verify cards refresh automatically without restarting and clear guide fields once deleted.
+- [ ] Include `(Read-Only)` in a character's `AGENTS.md` title or role and confirm the card does **not** display the telemetry `READ ONLY` badge unless telemetry reports `read_only: true`.
+- [ ] Verify Demo Mode ignores local `agents.md` files.
+
 ## Character library and teams
 
 - [ ] Confirm Classic, Pavilion Crew and BASIL appear as themes in one character library with 24 distinct permanent IDs.

@@ -114,6 +114,76 @@ def test_skipped_first_prompt_does_not_attribute_a_followup(tmp_path):
     assert "prompt_profile" not in state
 
 
+def test_recovers_latest_turn_context_and_allowlisted_capabilities_across_tail(tmp_path):
+    def record(kind, **payload):
+        return json.dumps({"type": kind, "payload": payload}) + "\n"
+
+    engine = Engine(config(workspaces=[tmp_path]), FakeBindings(), ["01"])
+    path = tmp_path / "tailed.jsonl"
+    path.write_text(
+        record("session_meta", id="tailed", cwd=str(tmp_path), source="vscode", model="gpt-5-codex")
+        + record("event_msg", type="user_message", message="Help check data.")
+        + record(
+            "turn_context",
+            turn_id="turn-9",
+            sandbox_policy={"type": "workspace-write", "network_access": False},
+            approval_policy="on-request",
+            model="gpt-5.4-codex",
+        )
+        + record("response_item", type="function_call_output", output="x" * 270000)
+        + record("event_msg", type="task_started", turn_id="turn-9")
+        + record("event_msg", type="task_complete"),
+        encoding="utf-8",
+    )
+    engine.poll([path])
+    state = engine.snapshot()[0]
+    assert state["read_only"] is False
+    assert state["sandbox_mode"] == "workspace-write"
+    assert state["approval_policy"] == "on-request"
+    assert state["network_access"] is False
+    assert state["model"] == "gpt-5.4-codex"
+    assert state["session_source"] == "VS Code"
+    assert "agent_role" not in state
+
+
+def test_rejects_unlisted_capability_values_and_clears_on_stale(tmp_path):
+    engine = Engine(config(workspaces=[tmp_path], stale_timeout=1), FakeBindings(), ["01"])
+    event = engine.ingest({
+        "runtime_id": "cap-1",
+        "workspace": str(tmp_path),
+        "status": "thinking",
+        "read_only": False,
+        "sandbox_mode": "arbitrary-mode",
+        "approval_policy": "always-trust",
+        "model": "bad model with spaces",
+        "session_source": "custom-ide",
+    })
+    assert "sandbox_mode" not in event
+    assert "approval_policy" not in event
+    assert "model" not in event
+    assert "session_source" not in event
+
+    valid = engine.ingest({
+        "runtime_id": "cap-2",
+        "workspace": str(tmp_path),
+        "status": "thinking",
+        "sandbox_mode": "restricted",
+        "approval_policy": "never",
+        "network_access": True,
+    })
+    assert valid["sandbox_mode"] == "restricted"
+    assert valid["approval_policy"] == "never"
+    assert valid["network_access"] is True
+    engine._states[(valid["workspace"], "cap-2")]["_heartbeat"] -= 10
+    engine.reap()
+    stale = next(s for s in engine.snapshot() if s["runtime_id"] == "cap-2")
+    assert stale["status"] == "stale"
+    assert stale["read_only"] is None
+    assert "sandbox_mode" not in stale
+    assert "approval_policy" not in stale
+    assert "network_access" not in stale
+
+
 def test_workspace_allowlist_and_status_normalization(tmp_path):
     root = tmp_path / "project"
     root.mkdir()

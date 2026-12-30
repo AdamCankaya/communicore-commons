@@ -17,6 +17,7 @@ from fastapi.responses import FileResponse, StreamingResponse
 from fastapi.staticfiles import StaticFiles
 
 from . import avatars, doctor, folder_picker, roster
+from .agents_md import load_project_guide, map_guide_to_characters
 from .bindings import Bindings
 from .library import Library, character_id
 from .config import load as load_config
@@ -114,6 +115,18 @@ def create_app(config, directory: Path, demo=False):
         for key, (members, _) in profiles.items():
             paths.add(choices[key].roster)
             paths.update(choices[key].avatars / member["avatar"] for member in members)
+        teams = library.teams(profiles) if not demo else None
+        for root in config.workspaces:
+            if demo:
+                continue
+            guide = load_project_guide(
+                root,
+                teams=teams,
+                redact_env=config.redact_env,
+                redact_paths=config.redact_paths,
+            )
+            if guide is not None:
+                paths.update(guide.source_files)
         return {path: (stat.st_mtime_ns, stat.st_size) for path in paths
                 if path.is_file() and (stat := path.stat())}
 
@@ -265,6 +278,11 @@ def create_app(config, directory: Path, demo=False):
     @app.get("/api/diagnostics")
     async def diagnostics():
         warnings = [] if demo else doctor.check(replace(choices[active], workspaces=config.workspaces))
+        if not demo:
+            for root in config.workspaces:
+                mapped = project_guide(root)
+                if mapped and mapped.error:
+                    warnings.append(f"{workspace_label(root)}: {mapped.error}")
         if library_warning:
             warnings.append("Character files could not be refreshed. Check the library and portrait files.")
         if watcher_error:
@@ -338,7 +356,11 @@ def create_app(config, directory: Path, demo=False):
         for root in config.workspaces:
             if library.assigned(project_id(root)) is None:
                 key = overrides.get(root, active)
-                initial[project_id(root)] = [key] if root in overrides or key != "classic" or database.exists() else []
+                if root in overrides or key != "classic" or database.exists():
+                    initial[project_id(root)] = [key]
+                else:
+                    mapped = project_guide(root, preferred_teams=[])
+                    initial[project_id(root)] = list(mapped.recommended_teams) if mapped else []
         if initial or not library.path.exists():
             library.mutate({"action": "initialize", "projects": initial}, profiles)
 
@@ -348,7 +370,27 @@ def create_app(config, directory: Path, demo=False):
             return ids
         return [overrides.get(root, active)] if root in overrides or active != "classic" else []
 
-    def project_people(root):
+    def project_guide(root, preferred_teams=None):
+        if demo:
+            return None
+        teams = library.teams(profiles)
+        guide = load_project_guide(
+            root,
+            teams=teams,
+            redact_env=config.redact_env,
+            redact_paths=config.redact_paths,
+        )
+        if guide is None:
+            return None
+        selected = assigned_teams(root) if preferred_teams is None else preferred_teams
+        return map_guide_to_characters(
+            guide,
+            library.characters(profiles),
+            teams,
+            preferred_teams=selected,
+        )
+
+    def project_bundle(root):
         key = overrides.get(root, active)
         aliases = {}
         selected = assigned_teams(root)
@@ -356,6 +398,7 @@ def create_app(config, directory: Path, demo=False):
             if team["id"] in selected:
                 for member in team["members"]:
                     aliases.setdefault(member["id"], []).extend(member["aliases"])
+        mapped = project_guide(root, preferred_teams=selected)
         old_ids = {character_id(key, person["id"]): person["id"] for person in profiles[key][0]}
         members = library.characters(profiles)
         for person in members:
@@ -363,9 +406,27 @@ def create_app(config, directory: Path, demo=False):
             if identifier in old_ids:
                 person["legacy_id"] = old_ids[identifier]
                 person["_inherited_roster"] = root not in overrides
+            merged_aliases = []
             if identifier in aliases:
-                person["team_aliases"] = [person["name"], *aliases[identifier]]
-        return members
+                merged_aliases.extend(aliases[identifier])
+            override = mapped.overrides.get(identifier) if mapped else None
+            if override:
+                merged_aliases.extend(override.get("aliases", []))
+                person["guide_source"] = override["source"]
+                if override.get("role"):
+                    person["guide_role"] = override["role"]
+                if override.get("personality"):
+                    person["personality"] = override["personality"]
+                if override.get("background"):
+                    person["background"] = override["background"]
+                if override.get("role_tags"):
+                    person["role_tags"] = override["role_tags"]
+            if merged_aliases:
+                person["team_aliases"] = list(dict.fromkeys([person["name"], *merged_aliases]))
+        return members, mapped
+
+    def project_people(root):
+        return project_bundle(root)[0]
 
     def configure():
         teams = {root: project_people(root) for root in config.workspaces}
@@ -382,9 +443,13 @@ def create_app(config, directory: Path, demo=False):
             label = workspace_label(root)
             key = overrides.get(root, active)
             count = sum(s["workspace"] == label and s["status"] in ("thinking", "tool") for s in states)
-            projects.append(dict(id=project_id(root), label=label, teams=assigned_teams(root), roster=key, inherits=root not in overrides,
-                                 active=count, available=True if demo else root.is_dir(),
-                                 personas=public_members(project_people(root))))
+            personas, mapped = project_bundle(root)
+            entry = dict(id=project_id(root), label=label, teams=assigned_teams(root), roster=key, inherits=root not in overrides,
+                         active=count, available=True if demo else root.is_dir(),
+                         personas=public_members(personas))
+            if mapped is not None:
+                entry["guide"] = mapped.summary
+            projects.append(entry)
         return dict(projects=projects, library=catalog(),
                     choices=list(choices), default_roster=active,
                     replay=demo, demo=demo)
@@ -476,17 +541,30 @@ def create_app(config, directory: Path, demo=False):
                 raise HTTPException(422, "Enter an existing absolute local project directory.") from None
         if root in config.workspaces:
             raise HTTPException(409, "Project already monitored.")
+        requested_roster = data.get("roster", "")
         if "teams" in data:
             team_ids = data["teams"]
             available = {t["id"] for t in library.teams(profiles)}
             if not isinstance(team_ids, list) or any(not isinstance(t, str) or t not in available
                                                      for t in team_ids) or len(team_ids) != len(set(team_ids)):
                 raise HTTPException(422, "Choose valid teams.")
+            if not demo and not team_ids and not requested_roster:
+                mapped = project_guide(root, preferred_teams=[])
+                if mapped and mapped.recommended_teams:
+                    team_ids = list(mapped.recommended_teams)
             try:
                 library.mutate(dict(action="assign", project=project_id(root), teams=team_ids), profiles)
             except (OSError, ValueError):
                 raise HTTPException(409, "Cannot save team preferences.") from None
-        return update_project([*config.workspaces, root], root, data.get("roster", ""))
+        elif not demo and not requested_roster:
+            mapped = project_guide(root, preferred_teams=[])
+            if mapped and mapped.recommended_teams:
+                try:
+                    library.mutate(dict(action="assign", project=project_id(root),
+                                        teams=list(mapped.recommended_teams)), profiles)
+                except (OSError, ValueError):
+                    raise HTTPException(409, "Cannot save team preferences.") from None
+        return update_project([*config.workspaces, root], root, requested_roster)
 
     @app.put("/api/workspaces/{identifier}")
     async def assign_project(identifier: str, request: Request):
@@ -515,10 +593,11 @@ def create_app(config, directory: Path, demo=False):
         if not Path(raw["workspace"]).is_absolute() or "\0" in raw["workspace"]:
             raise HTTPException(422)
         event = {k: raw[k] for k in ("workspace", "runtime_id", "status", "current_task",
-                                    "turn_count", "ts", "tool_name", "agent_nickname", "agent_role", "thread_title") if k in raw}
+                                    "turn_count", "ts", "tool_name", "agent_nickname", "agent_role", "thread_title",
+                                    "sandbox_mode", "approval_policy", "model", "session_source") if k in raw}
         if any(not isinstance(v, str) for k, v in event.items() if k != "turn_count"):
             raise HTTPException(422)
-        for field in ("read_only", "ide_open", "is_subagent"):
+        for field in ("read_only", "ide_open", "is_subagent", "network_access"):
             if field in raw:
                 if not isinstance(raw[field], bool):
                     raise HTTPException(422)

@@ -267,3 +267,130 @@ def test_character_source_refreshes_without_restart(tmp_path):
                 break
             time.sleep(0.2)
         assert client.get(URL).json()["projects"][0]["personas"][0]["name"] == data[0]["name"]
+
+
+def test_agents_md_auto_maps_team_details_and_refreshes_live(tmp_path):
+    import time
+
+    source, _, second = setup_projects(tmp_path)
+    guide_path = second / "agents.md"
+    guide_path.write_text(
+        """# PhDNeural
+
+## Agents
+
+| ID | Name | Role | Personality | Background | Code | Aliases |
+| --- | --- | --- | --- | --- | --- | --- |
+| 01 | Atlas | Clinical Endpoints Lead | Rigorous and calm. | Audits source cohorts. | A | Cohort Lead |
+| 02 | Ada | Pipeline Engineer | Practical and exact. | Cleans clinical exports. | B | ETL Lead |
+| 03 | Max | Model Evaluator | Analytical. | Benchmarks neural baselines. | C | Eval Lead |
+| 08 | Iris | Bio Advisor (Read-Only) | Observant. | Advisory review only. | BIO | Bio Review |
+""",
+        encoding="utf-8",
+    )
+    with dashboard(source) as client:
+        # No team selected -> auto-detects BASIL and maps all guide details.
+        payload = client.post(URL, headers=HEADERS, json={"path": str(second), "teams": []}).json()
+        added = payload["projects"][1]
+        assert added["teams"] == ["basil"]
+        assert added["guide"] == {
+            "filename": "agents.md",
+            "entries_found": 4,
+            "matched_count": 4,
+            "unmatched_names": [],
+            "matched_teams": ["basil"],
+        }
+        assert "Cohort Lead" not in json.dumps(added["personas"])
+        atlas = next(p for p in added["personas"] if p["id"] == "basil-01")
+        iris = next(p for p in added["personas"] if p["id"] == "basil-08")
+        assert atlas["guide_source"] == "agents.md"
+        assert atlas["guide_role"] == "Clinical Endpoints Lead"
+        assert atlas["personality"] == "Rigorous and calm."
+        assert atlas["background"] == "Audits source cohorts."
+        assert atlas["role_tags"] == ["A"]
+        assert "read_only" not in iris
+
+        # Matching uses guide aliases while keeping read_only strictly from telemetry.
+        auth = {"Authorization": "Bearer " + (tmp_path / ".ingest-token").read_text()}
+        mapped_event = client.post(
+            "/api/ingest",
+            headers=auth,
+            json={"workspace": str(second), "runtime_id": "cohort-1", "status": "thinking",
+                  "thread_title": "Cohort Lead"},
+        ).json()
+        assert mapped_event["agent_id"] == "basil-01"
+        iris_event = client.post(
+            "/api/ingest",
+            headers=auth,
+            json={"workspace": str(second), "runtime_id": "bio-1", "status": "thinking",
+                  "thread_title": "Bio Review"},
+        ).json()
+        assert iris_event["agent_id"] == "basil-08"
+        assert iris_event["read_only"] is None
+
+        # Removing an auto-assigned team stays removed.
+        removed = client.post(
+            "/api/library", headers=HEADERS,
+            json={"action": "assign", "project": added["id"], "teams": []},
+        ).json()["projects"][1]
+        assert removed["teams"] == []
+
+        # Live edit refreshes persona fields without restart.
+        guide_path.write_text(
+            "| Name | Role | Personality |\n| --- | --- | --- |\n| Atlas | Updated Lead | Even calmer. |\n",
+            encoding="utf-8",
+        )
+        deadline = time.monotonic() + 10
+        while time.monotonic() < deadline:
+            proj = client.get(URL).json()["projects"][1]
+            atlas_now = next(p for p in proj["personas"] if p["id"] == "basil-01")
+            if atlas_now.get("guide_role") == "Updated Lead":
+                break
+            time.sleep(0.2)
+        assert atlas_now["guide_role"] == "Updated Lead"
+        assert atlas_now["personality"] == "Even calmer."
+
+        # Deleting agents.md clears guide metadata on refresh.
+        guide_path.unlink()
+        deadline = time.monotonic() + 10
+        while time.monotonic() < deadline:
+            proj = client.get(URL).json()["projects"][1]
+            if "guide" not in proj:
+                break
+            time.sleep(0.2)
+        assert "guide" not in proj
+        atlas_reset = next(p for p in proj["personas"] if p["id"] == "basil-01")
+        assert "guide_role" not in atlas_reset
+
+    # Demo Mode never reads local agents.md files.
+    with dashboard(source, demo=True) as client:
+        demo_projects = client.get(URL).json()["projects"]
+        assert all("guide" not in p for p in demo_projects)
+
+
+def test_agents_md_respects_explicit_team_selection(tmp_path):
+    source, _, second = setup_projects(tmp_path)
+    (second / "AGENTS.md").write_text(
+        "| Name | Role | Personality |\n| --- | --- | --- |\n"
+        "| Atlas | Endpoints | Careful |\n| Ada | Pipelines | Methodical |\n",
+        encoding="utf-8",
+    )
+    with dashboard(source) as client:
+        added = client.post(
+            URL, headers=HEADERS, json={"path": str(second), "teams": ["classic"]},
+        ).json()["projects"][1]
+        assert added["teams"] == ["classic"]
+        atlas = next(p for p in added["personas"] if p["id"] == "basil-01")
+        assert atlas["guide_role"] == "Endpoints"
+
+
+def test_oversized_agents_md_surfaces_diagnostic_warning(tmp_path):
+    from communicore.agents_md import MAX_AGENTS_MD_BYTES
+
+    source, first, _ = setup_projects(tmp_path)
+    (first / "AGENTS.md").write_text("a" * (MAX_AGENTS_MD_BYTES + 1), encoding="utf-8")
+    with dashboard(source) as client:
+        project = client.get(URL).json()["projects"][0]
+        assert "256 KiB" in project["guide"]["error"]
+        warnings = client.get("/api/diagnostics").json()["warnings"]
+        assert any("256 KiB" in warning for warning in warnings)

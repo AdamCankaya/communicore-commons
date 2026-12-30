@@ -7,14 +7,14 @@ The default origin is `http://127.0.0.1:4747`. Use the configured host and port 
 | GET /api/health | Service health |
 | GET /api/config | `stale_timeout`, `history_cap`, `demo`, and compatibility alias `replay` |
 | GET /api/diagnostics | Warnings as strings |
-| GET /api/workspaces | Project catalog, current team IDs, unified library, and Demo Mode state |
-| POST /api/workspaces | Add a folder with `path` and optional `teams` array. New projects default to no team |
+| GET /api/workspaces | Project catalog, current team IDs, optional `guide` summary, unified library, and Demo Mode state |
+| POST /api/workspaces | Add a folder with `path` and optional `teams` array. New projects default to no team unless a root `AGENTS.md`/`agents.md` matches teams automatically |
 | POST /api/workspaces/browse | Live Mode only. Open a local folder picker and return `{"path":"..."}` or `{"path":null}` on cancel. No project is added. Returns 409 for a second dialog and 503 if unavailable or timed out. |
 | DELETE /api/workspaces/{id} | Stop monitoring a root without deleting project files |
 | GET /api/library | Themed characters and built-in and custom teams. Team members include configured aliases. Portraits use local image URLs |
 | POST /api/library | Create or edit a custom character, create or edit a custom team, delete a custom team, or assign team IDs to a project. Browser mutation header required |
 | GET /api/portraits/{character_id} | Character image bytes with ETag |
-| GET /api/agents | Latest states with bounded history, `is_subagent`, optional `prompt_profile` and tool event names in `tool` |
+| GET /api/agents | Latest states with bounded history, `is_subagent`, optional `prompt_profile`, allowlisted `sandbox_mode`/`approval_policy`/`network_access`/`model`/`session_source`, and tool event names in `tool` |
 | GET /api/events | Same-origin server-sent event stream |
 | POST /api/ingest | Bearer-authenticated normalized event, returns sanitized state |
 | POST /api/bindings/{runtime_id} | Send `workspace` and `agent_id` for manual assignment. Send `automatic: true` to clear the manual choice and rerun matching |
@@ -22,7 +22,7 @@ The default origin is `http://127.0.0.1:4747`. Use the configured host and port 
 
 The previous roster API remains available for clients and configurations that use it. It can report or switch a legacy session profile. The new dashboard uses the unified library and teams.
 
-Project objects contain an opaque project `id`, display `label`, `teams`, active count, availability and project-specific personas. The browser calculates detected and matched counts for the current visibility settings. Character IDs are namespaced and stable across launches. The legacy `workspace` field on events remains for compatibility and continues to contain the public project label.
+Project objects contain an opaque project `id`, display `label`, `teams`, active count, availability and project-specific personas. When a monitored Live Mode folder contains a direct-child `AGENTS.md` (case-insensitive), the project also includes a `guide` summary (`filename`, `entries_found`, `matched_count`, `unmatched_names`, `matched_teams`, optional `sources`, or `error` if unreadable/oversized). Matched personas carry project-scoped `guide_source` and optional `guide_role`, `personality`, `background` and `role_tags` overrides. Guide matching aliases stay server-side and are stripped from API responses. Character IDs are namespaced and stable across launches. The legacy `workspace` field on events remains for compatibility and continues to contain the public project label.
 
 ## Demo Mode
 

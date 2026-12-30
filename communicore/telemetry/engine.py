@@ -3,6 +3,7 @@ from __future__ import annotations
 import hashlib
 import os
 import json
+import re
 import time
 from collections import deque
 from datetime import datetime, timezone
@@ -46,6 +47,69 @@ def _safe_metadata(value, redact_env: bool, redact_paths: bool) -> str:
     if not isinstance(value, str):
         return ""
     return redact(value.strip(), redact_env=redact_env, redact_paths=redact_paths, max_chars=80)
+
+
+_ALLOWED_SANDBOX_MODES = frozenset({
+    "read-only", "workspace-write", "danger-full-access", "external-sandbox", "restricted",
+})
+_ALLOWED_APPROVAL_POLICIES = frozenset({
+    "on-request", "on-failure", "untrusted", "never",
+})
+_SOURCE_LABELS = {
+    "cli": "CLI",
+    "vscode": "VS Code",
+    "vs code": "VS Code",
+    "intellij": "IntelliJ",
+    "exec": "Headless",
+    "headless": "Headless",
+    "subagent": "Subagent",
+    "thread_spawn": "Subagent",
+}
+_MODEL_ID_RE = re.compile(r"^[A-Za-z0-9._:/-]{1,64}$")
+
+
+def _turn_sandbox_mode(payload: dict) -> str | None:
+    policy = payload.get("sandbox_policy")
+    mode = policy.get("type") if isinstance(policy, dict) else None
+    if isinstance(mode, str):
+        cleaned = mode.strip().casefold()
+        if cleaned in _ALLOWED_SANDBOX_MODES:
+            return cleaned
+    return None
+
+
+def _turn_approval_policy(payload: dict) -> str | None:
+    value = payload.get("approval_policy")
+    if isinstance(value, str):
+        cleaned = value.strip().casefold()
+        if cleaned in _ALLOWED_APPROVAL_POLICIES:
+            return cleaned
+    return None
+
+
+def _turn_network_access(payload: dict) -> bool | None:
+    policy = payload.get("sandbox_policy")
+    value = policy.get("network_access") if isinstance(policy, dict) else None
+    return value if isinstance(value, bool) else None
+
+
+def _safe_model(value) -> str | None:
+    if not isinstance(value, str):
+        return None
+    cleaned = value.strip()
+    if _MODEL_ID_RE.fullmatch(cleaned) and redact(cleaned) == cleaned:
+        return cleaned
+    return None
+
+
+def _safe_source(value) -> str | None:
+    if isinstance(value, str):
+        return _SOURCE_LABELS.get(value.strip().casefold())
+    if isinstance(value, dict):
+        for key in ("subagent", "thread_spawn", "intellij", "vscode", "cli", "exec"):
+            if key in value:
+                return _SOURCE_LABELS.get(key)
+    return None
 
 
 def _turn_read_only(payload: dict) -> bool | None:
@@ -404,6 +468,21 @@ class Engine:
             event["ambiguous"] = True
         permission = raw.get("read_only")
         event["read_only"] = permission if status != "stale" and isinstance(permission, bool) else None
+        if status != "stale":
+            sandbox_mode = raw.get("sandbox_mode")
+            if isinstance(sandbox_mode, str) and sandbox_mode.strip().casefold() in _ALLOWED_SANDBOX_MODES:
+                event["sandbox_mode"] = sandbox_mode.strip().casefold()
+            approval = raw.get("approval_policy")
+            if isinstance(approval, str) and approval.strip().casefold() in _ALLOWED_APPROVAL_POLICIES:
+                event["approval_policy"] = approval.strip().casefold()
+            if isinstance(raw.get("network_access"), bool):
+                event["network_access"] = raw["network_access"]
+        model = _safe_model(raw.get("model"))
+        if model:
+            event["model"] = model
+        source = _safe_source(raw.get("session_source"))
+        if source:
+            event["session_source"] = source
         detail = raw.get("detail") or raw.get("event") or ""
         detail = redact(detail, redact_env=getattr(self.config, "redact_env", True), redact_paths=getattr(self.config, "redact_paths", True), max_chars=400)
         if detail:
@@ -422,7 +501,7 @@ class Engine:
             for field in ("thread_title", "ide_open", "prompt_profile"):
                 if field in old and field not in event:
                     event[field] = old[field]
-            for field in ("agent_nickname", "agent_role"):
+            for field in ("agent_nickname", "agent_role", "model", "session_source"):
                 if not event.get(field) and old.get(field):
                     event[field] = old[field]
             if "is_subagent" not in raw:
@@ -603,6 +682,8 @@ class Engine:
             if state["status"] != "stale" and time.monotonic() - state["_heartbeat"] > timeout:
                 state["status"] = "stale"
                 state["read_only"] = None
+                for field in ("sandbox_mode", "approval_policy", "network_access"):
+                    state.pop(field, None)
                 state["ts"] = _now()
                 event = {k: v for k, v in state.items() if not k.startswith("_") and k != "history"}
                 state["history"].append(dict(event))
@@ -681,7 +762,7 @@ class Engine:
         return count
 
     def _read_session_header(self, path, stream):
-        """Recover first-prompt labels before tailing. Never replay older activity."""
+        """Recover first-prompt labels and latest turn_context capabilities before tailing."""
         self._parse_line(path, stream.readline(2**20 + 1), metadata_only=True)
         meta = self._sessions.get(path)
         if not meta or not meta.get("cwd"):
@@ -689,7 +770,8 @@ class Engine:
         cwd = Path(meta["cwd"])
         if not cwd.is_absolute() or self._project_for(cwd.resolve()) is None:
             return
-        limit = stream.tell() + 256 * 1024
+        header_end = stream.tell()
+        limit = header_end + 256 * 1024
         while stream.tell() < limit:
             line = stream.readline(limit - stream.tell())
             if not line.endswith(b"\n"):
@@ -704,9 +786,63 @@ class Engine:
                 break
             self._capture_prompt(meta, record)
             if "prompt_profile" in meta:
-                return
+                break
         # A later message in the tail cannot establish the original assignment.
-        meta["prompt_profile"] = {}
+        meta.setdefault("prompt_profile", {})
+        self._recover_latest_turn_context(stream, header_end, meta)
+
+    @staticmethod
+    def _recover_latest_turn_context(stream, start_offset: int, meta: dict) -> None:
+        """Scan a bounded tail (up to 512 KiB) for the latest sandbox/model context."""
+        stream.seek(0, 2)
+        file_size = stream.tell()
+        scan_start = max(start_offset, file_size - 512 * 1024)
+        if scan_start >= file_size:
+            return
+        stream.seek(scan_start)
+        if scan_start > start_offset:
+            stream.readline(65536)
+        last_turn_id = None
+        last_context: dict | None = None
+        while stream.tell() < file_size:
+            line = stream.readline(2**20 + 1)
+            if not line or not line.endswith(b"\n") or len(line) > 2**20:
+                continue
+            try:
+                record = json.loads(line)
+            except (ValueError, RecursionError):
+                continue
+            if not isinstance(record, dict):
+                continue
+            kind, payload = record.get("type"), record.get("payload")
+            if not isinstance(payload, dict):
+                continue
+            if kind == "event_msg" and payload.get("type") == "task_started":
+                turn_id = payload.get("turn_id")
+                if turn_id and turn_id != last_turn_id:
+                    last_turn_id = turn_id
+                    last_context = None
+            elif kind == "turn_context":
+                turn_id = payload.get("turn_id")
+                if turn_id:
+                    last_turn_id = turn_id
+                last_context = payload
+        if last_context is not None:
+            meta["read_only"] = _turn_read_only(last_context)
+            sandbox = _turn_sandbox_mode(last_context)
+            if sandbox is not None:
+                meta["sandbox_mode"] = sandbox
+            approval = _turn_approval_policy(last_context)
+            if approval is not None:
+                meta["approval_policy"] = approval
+            network = _turn_network_access(last_context)
+            if network is not None:
+                meta["network_access"] = network
+            model = _safe_model(last_context.get("model"))
+            if model is not None:
+                meta["model"] = model
+            if last_turn_id:
+                meta["turn_id"] = last_turn_id
 
     @staticmethod
     def _oversized_prompt(record, line):
@@ -794,6 +930,12 @@ class Engine:
             role = payload.get("agent_role") or payload.get("agentRole")
             meta["agent_nickname"] = str(nickname or spawn.get("agent_nickname") or spawn.get("agentNickname") or "")
             meta["agent_role"] = str(role or spawn.get("agent_role") or spawn.get("agentRole") or "")
+            session_source = _safe_source(source)
+            if session_source:
+                meta["session_source"] = session_source
+            model = _safe_model(payload.get("model"))
+            if model:
+                meta["model"] = model
             meta["turns"] = int(meta.get("turns", 0))
             return None
         if not meta.get("thread") or not meta.get("cwd"):
@@ -814,11 +956,43 @@ class Engine:
             if turn and meta.get("turn_id") and turn != meta["turn_id"]:
                 return None
             permission = _turn_read_only(payload)
+            sandbox_mode = _turn_sandbox_mode(payload)
+            approval = _turn_approval_policy(payload)
+            network = _turn_network_access(payload)
+            model = _safe_model(payload.get("model"))
             meta["read_only"] = permission
+            if sandbox_mode is not None:
+                meta["sandbox_mode"] = sandbox_mode
+            else:
+                meta.pop("sandbox_mode", None)
+            if approval is not None:
+                meta["approval_policy"] = approval
+            else:
+                meta.pop("approval_policy", None)
+            if network is not None:
+                meta["network_access"] = network
+            else:
+                meta.pop("network_access", None)
+            if model is not None:
+                meta["model"] = model
             state = self._states.get((workspace_label(root), meta["thread"]))
-            if state and state["status"] != "stale" and state.get("read_only") != permission:
-                state["read_only"] = permission
-                self.publish({k: v for k, v in state.items() if not k.startswith("_") and k != "history"})
+            if state and state["status"] != "stale":
+                changed = False
+                for field, value in (
+                    ("read_only", permission),
+                    ("sandbox_mode", sandbox_mode),
+                    ("approval_policy", approval),
+                    ("network_access", network),
+                    ("model", model or state.get("model")),
+                ):
+                    if state.get(field) != value:
+                        if value is None and field != "read_only":
+                            state.pop(field, None)
+                        else:
+                            state[field] = value
+                        changed = True
+                if changed:
+                    self.publish({k: v for k, v in state.items() if not k.startswith("_") and k != "history"})
             return None
         event_kind = payload.get("type") if kind in {"event_msg", "response_item"} else kind
         event_kind = str(event_kind or "")
@@ -828,6 +1002,9 @@ class Engine:
             if turn and turn == meta.get("turn_id"):
                 return None
             meta.pop("read_only", None)
+            meta.pop("sandbox_mode", None)
+            meta.pop("approval_policy", None)
+            meta.pop("network_access", None)
             meta["turn_id"] = turn
             meta["turns"] += 1
             status = "thinking"
@@ -856,7 +1033,7 @@ class Engine:
         index_path = session_index_for(path)
         if index_path:
             self._runtime_index_paths[meta["thread"]] = str(index_path)
-        return {"runtime_id": meta["thread"], "parent_thread_id": meta.get("parent"),
+        event_out = {"runtime_id": meta["thread"], "parent_thread_id": meta.get("parent"),
                 "is_subagent": bool(meta.get("is_subagent", False)),
                 "read_only": meta.get("read_only"),
                 "_canonical_workspace": str(root), "workspace": str(root), "status": status,
@@ -865,3 +1042,7 @@ class Engine:
                 "agent_nickname": meta.get("agent_nickname", ""),
                 "agent_role": meta.get("agent_role", ""),
                 "ts": record.get("timestamp") or _now()}
+        for field in ("sandbox_mode", "approval_policy", "network_access", "model", "session_source"):
+            if field in meta and meta[field] is not None:
+                event_out[field] = meta[field]
+        return event_out

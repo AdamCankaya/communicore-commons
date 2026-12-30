@@ -28,6 +28,12 @@ Project teams are independent. A project can use no team, one team, or several. 
 
 The project adapter migrates old roster selections to equivalent built-in teams. Old numeric character IDs are translated using that project's previous roster, avoiding collisions among the old shared `01` through `08` IDs. Existing manual leases remain manual.
 
+## Project `AGENTS.md` guides
+
+In Live Mode, `communicore/agents_md.py` inspects only the direct children of each monitored project root for `AGENTS.md` (case-insensitive) and follows safe, relative in-root references (up to 2 hops, 16 files, 256 KiB each) for agent registries, team directories, and personality guides (such as `agent_registry.json`, `INVESTIGATOR_GUIDE.md`, and `TEAM_DIRECTORY.md`). Parsed entries from Markdown tables, agent heading sections, bullet lists, and registry JSON are cached by resolved path, modification time, size and redaction settings.
+
+When a project is added without an explicit team selection, matched library teams are assigned automatically. Explicit team selections and subsequent manual removals remain respected. Guide overrides (role, personality, background, role tags and matching aliases) are applied per project inside `project_bundle()` so built-in definitions and `character-library.json` stay untouched. `source_stamp()` tracks each project's `AGENTS.md` so edits and deletions refresh cards and SSE clients automatically.
+
 ## Persistence and packaging
 
 SQLite uses WAL mode and enforces one character lease per project. The daemon saves project-to-team choices in its existing project settings and custom profiles in the library file. Browser visibility choices remain separate from monitoring authorization. Restarting restores saved settings and rebuilds live activity from observed sources.
