@@ -1,5 +1,7 @@
 # CommuniCore Commons changelog
 
+## 0.5-alpha-SNAPSHOT (unreleased)
+
 ## 0.4-alpha (2026-12-29)
 
 - Added expandable project cards in Live Mode's **All projects** view. Each card previews the project's team(s), active count, up to four agent portraits with text statuses, and overflow/hidden worker counts while keeping idle projects visible. Expand multiple projects independently in place, keep expansion across telemetry updates, open Pavilion Notes from any expanded card, and respect keyboard focus and reduced motion. Use the **Project** dropdown for a focused single-project view.

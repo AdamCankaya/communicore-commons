@@ -1,6 +1,6 @@
 # CommuniCore Commons
 
-**0.4-alpha** · [Changelog](CHANGELOG.md) · [Roadmap](docs/onboarding-roadmap.md) · [MIT License](LICENSE)
+**0.5-alpha-SNAPSHOT** · [Changelog](CHANGELOG.md) · [Roadmap](docs/onboarding-roadmap.md) · [MIT License](LICENSE)
 
 Watch your Codex threads work side by side on a local dashboard. Each card shows an agent represented by a character. Open it to see the task, turn count and recent redacted activity. A single Character Library groups characters by theme, and reusable teams help match recurring agents automatically.
 
@@ -10,7 +10,7 @@ Watch your Codex threads work side by side on a local dashboard. Each card shows
 
 ## 1. Download
 
-1. [Download the current source ZIP](https://github.com/AdamCankaya/communicore-commons/archive/refs/heads/main.zip) or select **Code → Download ZIP** on GitHub. For the previous 0.3 dashboard without selectable presets, [download CommuniCore-0.3-alpha.zip](https://github.com/AdamCankaya/communicore-commons/releases/download/v0.3-alpha/CommuniCore-0.3-alpha.zip).
+1. [Download the current source ZIP](https://github.com/AdamCankaya/communicore-commons/archive/refs/heads/main.zip) or select **Code → Download ZIP** on GitHub. For the previous 0.4 prebuilt release, [download CommuniCore-0.4-alpha.zip](https://github.com/AdamCankaya/communicore-commons/releases/download/v0.4-alpha/CommuniCore-0.4-alpha.zip).
 2. Extract the entire ZIP into a writable folder. Open the folder containing `Start-Demo.bat`, `Start-CommuniCore.bat` and `start.sh`. Keep the other files beside them.
 3. Install [Python 3.13 or newer](https://www.python.org/downloads/) with the Python launcher on Windows or `python3` and `venv` on macOS and Linux. **GitHub source ZIPs and clones also need [Node.js](https://nodejs.org/) 24.15+ within the 24.x line and npm** to build the dashboard. The prebuilt archive skips that build.
 
@@ -253,4 +253,4 @@ See [architecture and desktop packaging](docs/architecture.md), [REST, SSE and h
 
 ### Build a release archive
 
-From a trusted checkout with the project dependencies installed, run `.venv\Scripts\python.exe -m tools.release` on Windows or `.venv/bin/python -m tools.release` on macOS or Linux. The command packages Git-tracked files and the compiled dashboard into `dist/CommuniCore-0.4-alpha.zip`. Review tracked files before distributing the archive.
+From a trusted checkout with the project dependencies installed, run `.venv\Scripts\python.exe -m tools.release` on Windows or `.venv/bin/python -m tools.release` on macOS or Linux. The command packages Git-tracked files and the compiled dashboard into `dist/CommuniCore-0.5-alpha-SNAPSHOT.zip`. Review tracked files before distributing the archive.

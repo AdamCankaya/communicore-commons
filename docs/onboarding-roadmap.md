@@ -1,5 +1,9 @@
 # CommuniCore Commons roadmap
 
+## 0.5-alpha-SNAPSHOT (unreleased)
+
+All future work proceeds under `0.5-alpha-SNAPSHOT`.
+
 ## 0.4-alpha (released 2026-12-29)
 
 - **Animation presets and per-state overrides** — selectable presets (`Classic`, `Energetic`, `Calm`, `Robotic`, `Botanical`, `Cosmic`, `Static`), independent per-state overrides, and isolated lifecycle/error previews.
