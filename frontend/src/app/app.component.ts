@@ -9,7 +9,7 @@ import {
   inject,
   signal,
 } from "@angular/core";
-import { DatePipe, NgTemplateOutlet } from "@angular/common";
+import { NgTemplateOutlet } from "@angular/common";
 import {
   AgentStoreService,
   AgentStreamService,
@@ -20,11 +20,21 @@ import { AgentVisibilityComponent, AgentVisibilityService } from "./agent-visibi
 import { CharacterLibraryComponent } from "./character-library";
 import { AnimatedAvatarComponent } from "./animated-avatar";
 import { MotionPickerComponent, MotionPreference } from "./motion-preference";
+import { PavilionNotesDrawerComponent } from "./pavilion-notes-drawer.component";
+import { ProjectSettingsComponent } from "./project-settings.component";
 
 @Component({
   selector: "cc-root",
   standalone: true,
-  imports: [DatePipe, NgTemplateOutlet, CharacterLibraryComponent, AgentVisibilityComponent, AnimatedAvatarComponent, MotionPickerComponent],
+  imports: [
+    NgTemplateOutlet,
+    CharacterLibraryComponent,
+    AgentVisibilityComponent,
+    AnimatedAvatarComponent,
+    MotionPickerComponent,
+    PavilionNotesDrawerComponent,
+    ProjectSettingsComponent,
+  ],
   host: { "[class.motion-off]": "motion.effective() === 'off'" },
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
@@ -99,69 +109,24 @@ import { MotionPickerComponent, MotionPreference } from "./motion-preference";
           <p>This activity uses a fictional project and cannot monitor or change your real project folders. Choose <strong>Connect My Agents</strong> above to start live setup.</p>
         </section>
       } @else {
-      <section class="project-manager" aria-labelledby="projects-title">
-        <div class="project-heading">
-          <div><div class="eyebrow">MONITORED PROJECTS</div><h2 id="projects-title">Project settings</h2></div>
-          <span>{{ projects().length }} {{ projects().length === 1 ? "project" : "projects" }} · {{ totalProjectActivity() }} active</span>
-          <button class="project-collapse" type="button" aria-controls="project-settings"
-            [attr.aria-expanded]="!projectsCollapsed()"
-            [attr.aria-label]="projectsCollapsed() ? 'Show project settings' : 'Hide project settings'"
-            (click)="projectsCollapsed.set(!projectsCollapsed())">
-            <span aria-hidden="true">{{ projectsCollapsed() ? "[+]" : "[−]" }}</span>
-          </button>
-        </div>
-        <div id="project-settings" [hidden]="projectsCollapsed()">
-        <form class="project-add" (submit)="addProject($event)">
-          <div class="project-directory">
-            <label for="project-path">Project folder path</label>
-            <div class="project-path-row">
-              <input #projectPath id="project-path" type="text" required placeholder="C:\Projects\MyProject"
-                [readOnly]="projectBusy()" aria-describedby="project-help" />
-              <button type="button" class="project-browse" [disabled]="projectBusy()"
-                (click)="browseProject(projectPath)">Browse</button>
-            </div>
-          </div>
-          <label>Assign team (optional)
-            <select aria-label="Team for new project">
-              <option value="">No team</option>
-              @for (team of library().teams; track team.id) { <option [value]="team.id">{{ team.name }}</option> }
-            </select>
-          </label>
-          <button type="submit" [disabled]="projectBusy()">Add project</button>
-        </form>
-        <p id="project-help" class="project-help">Only folders you add here are monitored. If a folder contains <code>AGENTS.md</code> or <code>agents.md</code>, CommuniCore maps its documented character roles, personalities, and matching teams automatically. Removing a project stops monitoring it and keeps its files intact.</p>
-        <div class="project-list">
-          @for (project of projects(); track project.id) {
-            <div class="project-row">
-              <button class="project-focus" [title]="project.label" (click)="selectProject(project)">
-                <b>{{ projectName(project.label) }}</b><span>{{ project.detected }} detected &middot; {{ project.matched }} matched &middot; {{ project.active }} active · {{ project.available ? "watching" : "unavailable" }}</span>
-                @if (project.guide; as guide) {
-                  <small class="project-guide-badge" [class.project-guide-error]="!!guide.error" [attr.title]="guideTooltip(guide)">{{ guideLabel(guide) }}</small>
-                }
-              </button>
-              <div class="team-chips">
-                @for (team of library().teams; track team.id) {
-                  @if (project.teams?.includes(team.id)) {
-                    <button type="button" [disabled]="projectBusy()" (click)="toggleTeam(project, team.id)"
-                      [attr.aria-label]="'Remove ' + team.name + ' from ' + projectName(project.label)">{{ team.name }} &#215;</button>
-                  }
-                }
-              </div>
-              <select [attr.aria-label]="'Add team to ' + projectName(project.label)" [disabled]="projectBusy()"
-                (change)="toggleTeam(project, $any($event.target).value); $any($event.target).value = ''">
-                <option value="">+ Add team</option>
-                @for (team of library().teams; track team.id) {
-                  @if (!project.teams?.includes(team.id)) { <option [value]="team.id">{{ team.name }}</option> }
-                }
-              </select>
-              <button class="remove-project" (click)="removeProject(project)" [disabled]="projectBusy()" [attr.aria-label]="'Remove ' + projectName(project.label)">Remove</button>
-            </div>
-          } @empty { <p class="project-help">No project folders are configured yet.</p> }
-        </div>
-        <p class="sr-only" aria-live="polite">{{ projectMessage() }}</p>
-        @if (projectError()) { <p role="alert" class="project-error">{{ projectError() }}</p> }
-        </div>
-      </section>
+        <cc-project-settings
+          [projects]="projects()"
+          [library]="library()"
+          [totalActivity]="totalProjectActivity()"
+          [collapsed]="projectsCollapsed()"
+          [busy]="projectBusy()"
+          [message]="projectMessage()"
+          [error]="projectError()"
+          [projectNameFn]="projectNameBound"
+          [guideLabelFn]="guideLabelBound"
+          [guideTooltipFn]="guideTooltipBound"
+          (collapsedChange)="projectsCollapsed.set($event)"
+          (addProject)="addProject($event)"
+          (browseProject)="browseProject($event)"
+          (selectProject)="selectProject($event)"
+          (toggleTeam)="toggleTeam($event.project, $event.teamId)"
+          (removeProject)="removeProject($event)"
+        />
       }
       <nav class="filters" aria-label="Project and agent controls">
         <label class="workspace-select"
@@ -385,151 +350,25 @@ import { MotionPickerComponent, MotionPreference } from "./motion-preference";
       </footer>
     </main>
     @if (drawerView(); as item) {
-      <div class="scrim" (click)="close()" aria-hidden="true"></div>
-      <aside
-        class="drawer"
-        role="dialog"
-        aria-modal="true"
-        [attr.aria-labelledby]="'drawer-title'"
-      >
-        <div class="drawer-head">
-          <div class="eyebrow">
-            PAVILION NOTES <span>· {{ item.persona.id }}</span>
-          </div>
-          <button
-            class="close-button"
-            (click)="close()"
-            aria-label="Close Pavilion Notes"
-          >
-            ×
-          </button>
-        </div>
-        <div class="drawer-person">
-          <img
-            [src]="avatar(item.persona)"
-            [alt]="item.persona.name + ' avatar'"
-          />
-          <div>
-            <span class="eyebrow">{{ workspacePayload()?.replay ? "CHARACTER PROFILE" : "LIVE AGENT" }}</span>
-            <h2 id="drawer-title">{{ item.persona.name }}</h2>
-            @if (workspacePayload()?.replay && item.persona.role_tags.length) {
-              <span class="role">Specialties · {{ item.persona.role_tags.join(" · ") }}</span>
-            }
-          </div>
-        </div>
-        @if (workspacePayload()?.replay) {
-          <div class="drawer-section">
-            <div class="eyebrow">PERSONALITY</div>
-            <p>{{ item.persona.personality || "No personality added." }}</p>
-          </div>
-          <div class="drawer-section">
-            <div class="eyebrow">BACKSTORY</div>
-            <p>{{ item.persona.background || "No backstory added." }}</p>
-          </div>
-        } @else {
-          @if (item.persona.guide_source || item.persona.guide_role) {
-            <div class="drawer-section">
-              <div class="eyebrow">PROJECT GUIDE <span>· {{ item.persona.guide_source || "AGENTS.md" }}</span></div>
-              @if (item.persona.guide_role) { <p>Role · {{ item.persona.guide_role }}</p> }
-              @if (item.persona.role_tags.length) { <p>Specialties · {{ item.persona.role_tags.join(" · ") }}</p> }
-              @if (item.persona.personality) { <p>Personality · {{ item.persona.personality }}</p> }
-              @if (item.persona.background) { <p>Background · {{ item.persona.background }}</p> }
-            </div>
-          }
-          <div class="drawer-section">
-            <div class="eyebrow">AGENT CAPABILITIES</div>
-            <p>Codex role · {{ codexRoleLabel(item) }}</p>
-            <p>File access · {{ fileAccessLabel(item.live) }}</p>
-            @if (item.live?.model) { <p>Model · {{ item.live?.model }}</p> }
-            <p>Recently used tools · {{ item.tools || "None observed" }}</p>
-          </div>
-          <div class="drawer-section">
-            <div class="eyebrow">INFERRED FROM FIRST PROMPT</div>
-            @if (item.live?.prompt_profile; as profile) {
-              @if (profile.roles?.length) { <p>Requested role · {{ profile.roles?.join(" · ") }}</p> }
-              @if (profile.specialties?.length) { <p>Specialties · {{ profile.specialties?.join(" · ") }}</p> }
-              @if (profile.characteristics?.length) { <p>Traits · {{ profile.characteristics?.join(" · ") }}</p> }
-            } @else {
-              <p>No role or specialties identified.</p>
-            }
-          </div>
-        }
-        <div class="drawer-section">
-          <div class="eyebrow">CURRENT TASK</div>
-          <p>{{ displayStatus(item.live) === "idle" ? "Waiting for activity" : item.live?.current_task || "Waiting for the next turn." }}</p>
-        </div>
-        <div class="drawer-section runtime">
-          <div class="eyebrow">CURRENT PRESENCE</div>
-          <div class="runtime-grid">
-            @if (item.live?.thread_title) { <span>CONVERSATION</span><b>{{ item.live?.thread_title }}</b> }
-            <span>STATUS</span><b>{{ statusLabel(displayStatus(item.live)) }}</b
-            ><span>PROJECT</span
-            ><b [attr.title]="item.workspace">{{ item.workspace ? projectName(item.workspace) : "Available" }}</b
-            ><span>THREAD</span
-            ><b class="mono">{{
-              item.live?.runtime_id ?? "No active thread"
-            }}</b
-            ><span>TURN COUNT</span><b>{{ item.live?.turn_count ?? 0 }}</b>
-            @if (item.live?.agent_nickname) { <span>CODEX NAME</span><b>{{ item.live?.agent_nickname }}</b> }
-            @if (workspacePayload()?.replay && item.live?.read_only === true) { <span>PERMISSIONS</span><b>READ ONLY</b> }
-            @if (workspacePayload()?.replay && item.live?.agent_role) { <span>CODEX ROLE</span><b>{{ item.live?.agent_role }}</b> }
-          </div>
-        </div>
-        <div class="drawer-section">
-          <div class="eyebrow">ASSIGN A CHARACTER</div>
-          @if (item.live; as agent) {
-            <p class="assignment-note">Saved for this agent in <span [attr.title]="agent.workspace">{{ projectName(agent.workspace) }}</span>.</p>
-            @if (agent.review_assignment) {
-              <p class="assignment-note">The old settings saved a slot without its theme. Confirm this character or choose another.</p>
-              <button type="button" class="quiet-button" (click)="rebind(item, agent.agent_id)">Keep {{ item.persona.name }}</button>
-            }
-            @if (agent.ambiguous) {
-              <p class="binding-error">Multiple matches or the character is already in use. Choose a character below.</p>
-            }
-            <div class="assign-row">
-              <input type="search" aria-label="Search available characters" placeholder="Find a character"
-                [value]="pickerSearch()" (input)="pickerSearch.set($any($event.target).value)" />
-              <select aria-label="Character theme" [value]="pickerTheme()" (change)="pickerTheme.set($any($event.target).value)">
-                <option value="">All themes</option>
-                @for (theme of pickerThemes(); track theme) { <option [value]="theme">{{ theme }}</option> }
-              </select>
-            </div>
-            <div class="portrait-picker">
-              @for (person of pickerChoices(); track person.id) {
-                <button type="button" [title]="assignmentLabel(person, agent.workspace)"
-                  [attr.aria-label]="'Assign ' + person.name + ' from ' + (person.theme || 'Custom')"
-                  (click)="rebind(item, person.id)">
-                  <img [src]="avatar(person)" alt="" /><span>{{ person.name }}</span>
-                  <small>{{ person.theme }}</small>
-                </button>
-              } @empty { <p>No available characters match.</p> }
-            </div>
-            @if (!workspacePayload()?.replay) {
-              <button type="button" class="quiet-button automatic-binding" (click)="rebind(item, '')">Reset to automatic</button>
-            }
-          } @else {
-            <p class="assignment-note">Choose an agent with activity to assign a character.</p>
-          }
-          @if (bindingError()) { <p class="binding-error" role="alert">{{ bindingError() }}</p> }
-        </div>
-        <div class="drawer-section recent">
-          <div class="recent-heading">
-            <div class="eyebrow">RECENT ACTIVITY</div>
-            <span>{{ item.live?.history?.length ?? 0 }} EVENTS</span>
-          </div>
-          @for (e of item.live?.history ?? []; track $index) {
-            <div class="event-row">
-              <span class="event-dot" aria-hidden="true"></span
-              ><span class="mono event-time">{{ e.ts | date: "HH:mm:ss" }}</span
-              ><span class="event-summary">{{
-                e.detail || e.current_task || e.summary || e.tool || statusLabel(e.status ?? "")
-              }}</span>
-            </div>
-          } @empty {
-            <p>No recent events to show.</p>
-          }
-        </div>
-      </aside>
+      <cc-pavilion-notes-drawer
+        [item]="item"
+        [isDemo]="!!workspacePayload()?.replay"
+        [bindingError]="bindingError()"
+        [pickerSearch]="pickerSearch()"
+        [pickerTheme]="pickerTheme()"
+        [pickerThemes]="pickerThemes()"
+        [pickerChoices]="pickerChoices()"
+        [avatarFn]="avatarBound"
+        [codexRoleFn]="codexRoleBound"
+        [fileAccessFn]="fileAccessBound"
+        [displayStatusFn]="displayStatusBound"
+        [projectNameFn]="projectNameBound"
+        [assignmentLabelFn]="assignmentLabelBound"
+        (close)="close()"
+        (pickerSearchChange)="pickerSearch.set($event)"
+        (pickerThemeChange)="pickerTheme.set($event)"
+        (rebind)="rebind($event.item, $event.agentId)"
+      />
     }
     <div class="sr-only" aria-live="polite" aria-atomic="true">
       {{ announcement() }}
@@ -548,6 +387,14 @@ export class AppComponent implements OnInit {
   private readonly visibility = inject(AgentVisibilityService);
   readonly allAgents = computed(() => Object.values(this.store.live()));
   readonly bindingError = signal("");
+  protected readonly projectNameBound = (label: string) => this.projectName(label);
+  protected readonly guideLabelBound = (guide: ProjectGuide) => this.guideLabel(guide);
+  protected readonly guideTooltipBound = (guide: ProjectGuide) => this.guideTooltip(guide);
+  protected readonly avatarBound = (p: Persona) => this.avatar(p);
+  protected readonly codexRoleBound = (item: { persona: Persona; live?: Live }) => this.codexRoleLabel(item);
+  protected readonly fileAccessBound = (live?: Live) => this.fileAccessLabel(live);
+  protected readonly displayStatusBound = (live?: Live) => this.displayStatus(live);
+  protected readonly assignmentLabelBound = (p: Persona, workspace?: string) => this.assignmentLabel(p, workspace);
   readonly libraryOpen = signal(false);
   readonly libraryEditor = viewChild(CharacterLibraryComponent);
   readonly libraryError = signal("");

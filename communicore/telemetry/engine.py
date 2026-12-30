@@ -12,7 +12,19 @@ from pathlib import Path
 from typing import Callable, Iterator
 
 from communicore.redaction import redact
-from .prompt_profile import infer_profile
+from .adapters import (
+    ALLOWED_APPROVAL_POLICIES as _ALLOWED_APPROVAL_POLICIES,
+    ALLOWED_SANDBOX_MODES as _ALLOWED_SANDBOX_MODES,
+    is_subagent as _is_subagent,
+    safe_model as _safe_model,
+    safe_source as _safe_source,
+)
+from .codex_adapter import (
+    capture_prompt as _codex_capture_prompt,
+    decode_rollout as _codex_decode_rollout,
+    oversized_prompt as _codex_oversized_prompt,
+    recover_latest_turn_context as _codex_recover_latest_turn_context,
+)
 from .session_titles import SessionTitles, session_index_for
 
 
@@ -48,103 +60,6 @@ def _safe_metadata(value, redact_env: bool, redact_paths: bool) -> str:
     if not isinstance(value, str):
         return ""
     return redact(value.strip(), redact_env=redact_env, redact_paths=redact_paths, max_chars=80)
-
-
-_ALLOWED_SANDBOX_MODES = frozenset({
-    "read-only", "workspace-write", "danger-full-access", "external-sandbox", "restricted",
-})
-_ALLOWED_APPROVAL_POLICIES = frozenset({
-    "on-request", "on-failure", "untrusted", "never",
-})
-_SOURCE_LABELS = {
-    "cli": "CLI",
-    "vscode": "VS Code",
-    "vs code": "VS Code",
-    "intellij": "IntelliJ",
-    "exec": "Headless",
-    "headless": "Headless",
-    "subagent": "Subagent",
-    "thread_spawn": "Subagent",
-}
-_MODEL_ID_RE = re.compile(r"^[A-Za-z0-9._:/-]{1,64}$")
-
-
-def _turn_sandbox_mode(payload: dict) -> str | None:
-    policy = payload.get("sandbox_policy")
-    mode = policy.get("type") if isinstance(policy, dict) else None
-    if isinstance(mode, str):
-        cleaned = mode.strip().casefold()
-        if cleaned in _ALLOWED_SANDBOX_MODES:
-            return cleaned
-    return None
-
-
-def _turn_approval_policy(payload: dict) -> str | None:
-    value = payload.get("approval_policy")
-    if isinstance(value, str):
-        cleaned = value.strip().casefold()
-        if cleaned in _ALLOWED_APPROVAL_POLICIES:
-            return cleaned
-    return None
-
-
-def _turn_network_access(payload: dict) -> bool | None:
-    policy = payload.get("sandbox_policy")
-    value = policy.get("network_access") if isinstance(policy, dict) else None
-    return value if isinstance(value, bool) else None
-
-
-def _safe_model(value) -> str | None:
-    if not isinstance(value, str):
-        return None
-    cleaned = value.strip()
-    if _MODEL_ID_RE.fullmatch(cleaned) and redact(cleaned) == cleaned:
-        return cleaned
-    return None
-
-
-def _safe_source(value) -> str | None:
-    if isinstance(value, str):
-        return _SOURCE_LABELS.get(value.strip().casefold())
-    if isinstance(value, dict):
-        for key in ("subagent", "thread_spawn", "intellij", "vscode", "cli", "exec"):
-            if key in value:
-                return _SOURCE_LABELS.get(key)
-    return None
-
-
-def _turn_read_only(payload: dict) -> bool | None:
-    """Only an explicit read-only sandbox can establish the badge."""
-    policy = payload.get("sandbox_policy")
-    mode = policy.get("type") if isinstance(policy, dict) else None
-    if mode in ("workspace-write", "danger-full-access"):
-        return False
-    if mode != "read-only":
-        return None
-    profile = payload.get("permission_profile", {})
-    if not isinstance(profile, dict):
-        return None
-    for fs in (profile.get("file_system"), payload.get("file_system_sandbox_policy")):
-        if fs is None:
-            continue
-        if not isinstance(fs, dict) or fs.get("type") not in (None, "restricted"):
-            return None
-        entries = fs.get("entries", [])
-        if not isinstance(entries, list) or any(
-            not isinstance(entry, dict) or entry.get("access") not in ("read", "deny")
-            for entry in entries
-        ):
-            return None
-    return True
-
-
-def _is_subagent(raw: dict) -> bool:
-    if isinstance(raw.get("is_subagent"), bool):
-        return raw["is_subagent"]
-    if raw.get("parent_thread_id"):
-        return True
-    source = raw.get("source")
-    return isinstance(source, dict) and ("subagent" in source or "thread_spawn" in source)
 
 
 def replay(path: str | Path) -> Iterator[dict]:
@@ -926,80 +841,15 @@ class Engine:
 
     @staticmethod
     def _recover_latest_turn_context(stream, start_offset: int, meta: dict) -> None:
-        """Scan a bounded tail (up to 512 KiB) for the latest sandbox/model context."""
-        stream.seek(0, 2)
-        file_size = stream.tell()
-        scan_start = max(start_offset, file_size - 512 * 1024)
-        if scan_start >= file_size:
-            return
-        stream.seek(scan_start)
-        if scan_start > start_offset:
-            stream.readline(65536)
-        last_turn_id = None
-        last_context: dict | None = None
-        while stream.tell() < file_size:
-            line = stream.readline(2**20 + 1)
-            if not line or not line.endswith(b"\n") or len(line) > 2**20:
-                continue
-            try:
-                record = json.loads(line)
-            except (ValueError, RecursionError):
-                continue
-            if not isinstance(record, dict):
-                continue
-            kind, payload = record.get("type"), record.get("payload")
-            if not isinstance(payload, dict):
-                continue
-            if kind == "event_msg" and payload.get("type") == "task_started":
-                turn_id = payload.get("turn_id")
-                if turn_id and turn_id != last_turn_id:
-                    last_turn_id = turn_id
-                    last_context = None
-            elif kind == "turn_context":
-                turn_id = payload.get("turn_id")
-                if turn_id:
-                    last_turn_id = turn_id
-                last_context = payload
-        if last_context is not None:
-            meta["read_only"] = _turn_read_only(last_context)
-            sandbox = _turn_sandbox_mode(last_context)
-            if sandbox is not None:
-                meta["sandbox_mode"] = sandbox
-            approval = _turn_approval_policy(last_context)
-            if approval is not None:
-                meta["approval_policy"] = approval
-            network = _turn_network_access(last_context)
-            if network is not None:
-                meta["network_access"] = network
-            model = _safe_model(last_context.get("model"))
-            if model is not None:
-                meta["model"] = model
-            if last_turn_id:
-                meta["turn_id"] = last_turn_id
+        _codex_recover_latest_turn_context(stream, start_offset, meta)
 
     @staticmethod
     def _oversized_prompt(record, line):
-        payload = record.get("payload")
-        return (len(line) > 65536 and record.get("type") == "event_msg"
-                and isinstance(payload, dict) and payload.get("type") == "user_message")
+        return _codex_oversized_prompt(record, line)
 
     @staticmethod
     def _capture_prompt(meta, record):
-        if "prompt_profile" in meta:
-            return
-        payload = record.get("payload")
-        if not isinstance(payload, dict):
-            return
-        kind = record.get("type")
-        if kind == "turn_context" and ("original_prompt" in payload or "user_prompt" in payload):
-            message = payload.get("original_prompt", payload.get("user_prompt"))
-        elif kind == "event_msg" and payload.get("type") == "user_message":
-            message = payload.get("message")
-        elif kind == "event_msg" and payload.get("type") in {"task_complete", "task_failed", "turn_aborted"}:
-            message = None
-        else:
-            return
-        meta["prompt_profile"] = infer_profile(message[:8192]) if isinstance(message, str) else {}
+        _codex_capture_prompt(meta, record)
 
     def _parse_line(self, path, line, metadata_only=False):
         if not line.endswith(b"\n") or len(line) > 2**20:
@@ -1022,7 +872,7 @@ class Engine:
             if "runtime_id" in raw and "workspace" in raw and "status" in raw:
                 event = {k: raw[k] for k in ("runtime_id", "workspace", "status", "current_task",
                                              "turn_count", "ts", "tool_name", "tool", "read_only", "ide_open",
-                                             "is_subagent", "thread_title") if k in raw}
+                                             "is_subagent", "thread_title", "parent_thread_id") if k in raw}
             else:
                 event = self._decode_rollout(path, raw)
                 profile = self._sessions.get(path, {}).get("prompt_profile")
@@ -1033,149 +883,7 @@ class Engine:
     def _decode_rollout(self, path: Path, record: dict) -> dict | None:
         """Translate Codex rollout records into display-safe runtime events."""
         meta = self._sessions.setdefault(path, {})
-        kind, payload = record.get("type"), record.get("payload")
-        if not isinstance(payload, dict):
-            return None
-        if kind == "session_meta":
-            thread = payload.get("id") or payload.get("session_id")
-            if thread:
-                meta["thread"] = str(thread)
-            if payload.get("parent_thread_id"):
-                meta["parent"] = str(payload["parent_thread_id"])
-            cwd = payload.get("cwd")
-            roots = payload.get("runtime_workspace_roots")
-            if not cwd and isinstance(roots, list) and roots:
-                cwd = roots[0]
-            if cwd:
-                meta["cwd"] = str(cwd)
-            # Codex session_meta includes these for AgentControl-spawned
-            # subagents. Some rollout versions place them under source.thread_spawn.
-            source = payload.get("source")
-            subagent_source = source.get("subagent") if isinstance(source, dict) else None
-            spawn = subagent_source.get("thread_spawn") if isinstance(subagent_source, dict) else None
-            if not isinstance(spawn, dict) and isinstance(source, dict):
-                spawn = source.get("thread_spawn")
-            spawn = spawn if isinstance(spawn, dict) else {}
-            meta["is_subagent"] = bool(payload.get("parent_thread_id") or
-                                       (isinstance(source, dict) and
-                                        ("subagent" in source or "thread_spawn" in source)))
-            nickname = payload.get("agent_nickname") or payload.get("agentNickname")
-            role = payload.get("agent_role") or payload.get("agentRole")
-            meta["agent_nickname"] = str(nickname or spawn.get("agent_nickname") or spawn.get("agentNickname") or "")
-            meta["agent_role"] = str(role or spawn.get("agent_role") or spawn.get("agentRole") or "")
-            session_source = _safe_source(source)
-            if session_source:
-                meta["session_source"] = session_source
-            model = _safe_model(payload.get("model"))
-            if model:
-                meta["model"] = model
-            meta["turns"] = int(meta.get("turns", 0))
-            return None
-        if not meta.get("thread") or not meta.get("cwd"):
-            return None
-        # Resolve selected root before interpreting any event payload text.
-        location = Path(meta["cwd"]).expanduser()
-        if not location.is_absolute():
-            return None
-        cwd = location.resolve()
-        project = self._project_for(cwd)
-        if project is None:
-            return None
-        root = project
-        self._capture_prompt(meta, record)
-        if kind == "turn_context":
-            # Permission changes do not count as activity or extend the heartbeat.
-            turn = payload.get("turn_id")
-            if turn and meta.get("turn_id") and turn != meta["turn_id"]:
-                return None
-            permission = _turn_read_only(payload)
-            sandbox_mode = _turn_sandbox_mode(payload)
-            approval = _turn_approval_policy(payload)
-            network = _turn_network_access(payload)
-            model = _safe_model(payload.get("model"))
-            meta["read_only"] = permission
-            if sandbox_mode is not None:
-                meta["sandbox_mode"] = sandbox_mode
-            else:
-                meta.pop("sandbox_mode", None)
-            if approval is not None:
-                meta["approval_policy"] = approval
-            else:
-                meta.pop("approval_policy", None)
-            if network is not None:
-                meta["network_access"] = network
-            else:
-                meta.pop("network_access", None)
-            if model is not None:
-                meta["model"] = model
-            state = self._states.get((workspace_label(root), meta["thread"]))
-            if state and state["status"] != "stale":
-                changed = False
-                for field, value in (
-                    ("read_only", permission),
-                    ("sandbox_mode", sandbox_mode),
-                    ("approval_policy", approval),
-                    ("network_access", network),
-                    ("model", model or state.get("model")),
-                ):
-                    if state.get(field) != value:
-                        if value is None and field != "read_only":
-                            state.pop(field, None)
-                        else:
-                            state[field] = value
-                        changed = True
-                if changed:
-                    self.publish({k: v for k, v in state.items() if not k.startswith("_") and k != "history"})
-            return None
-        event_kind = payload.get("type") if kind in {"event_msg", "response_item"} else kind
-        event_kind = str(event_kind or "")
-        status, task, detail, tool_name = None, "", "", ""
-        if event_kind == "task_started":
-            turn = payload.get("turn_id")
-            if turn and turn == meta.get("turn_id"):
-                return None
-            meta.pop("read_only", None)
-            meta.pop("sandbox_mode", None)
-            meta.pop("approval_policy", None)
-            meta.pop("network_access", None)
-            meta["turn_id"] = turn
-            meta["turns"] += 1
-            status = "thinking"
-            # task_started has no prompt content. Keep a fixed label.
-            task = "Working on current turn"
-        elif event_kind in {"error", "task_failed", "turn_aborted"}:
-            status, task = "error", "Turn failed or interrupted"
-        elif event_kind == "task_complete":
-            status, task = "done", "Turn completed"
-        elif event_kind == "user_message":
-            message = payload.get("message")
-            task = message if isinstance(message, str) else "User message received"
-            status = "thinking"
-        elif event_kind in {"custom_tool_call", "function_call"}:
-            status = "tool"
-            candidate = payload.get("name") or payload.get("tool")
-            if isinstance(candidate, str):
-                tool_name = candidate
-            task = "Using a tool"
-        elif event_kind.endswith("_output") or event_kind in {"item_completed", "raw_response_completed"}:
-            # Output bodies, model text, and reasoning are intentionally discarded.
-            status = "thinking"
-            task = "Processing tool result"
-        else:
-            return None
-        index_path = session_index_for(path)
-        if index_path:
-            self._runtime_index_paths[meta["thread"]] = str(index_path)
-        event_out = {"runtime_id": meta["thread"], "parent_thread_id": meta.get("parent"),
-                "is_subagent": bool(meta.get("is_subagent", False)),
-                "read_only": meta.get("read_only"),
-                "_canonical_workspace": str(root), "workspace": str(root), "status": status,
-                "current_task": task, "turn_count": meta["turns"], "detail": detail,
-                "tool_name": tool_name,
-                "agent_nickname": meta.get("agent_nickname", ""),
-                "agent_role": meta.get("agent_role", ""),
-                "ts": record.get("timestamp") or _now()}
-        for field in ("sandbox_mode", "approval_policy", "network_access", "model", "session_source"):
-            if field in meta and meta[field] is not None:
-                event_out[field] = meta[field]
-        return event_out
+        return _codex_decode_rollout(
+            path, record, meta, self._project_for, workspace_label,
+            self._states, self._runtime_index_paths, self.publish, _now,
+        )
