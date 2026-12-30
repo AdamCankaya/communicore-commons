@@ -1,7 +1,7 @@
 ﻿"""TOML configuration loading and first-run setup."""
 from __future__ import annotations
 
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from pathlib import Path
 import tomllib
 import json
@@ -24,6 +24,9 @@ class Config:
     redact_paths: bool
     redact_env: bool
     source: Path
+    claude_paths: list[Path] = field(default_factory=list)
+    gemini_paths: list[Path] = field(default_factory=list)
+    cursor_paths: list[Path] = field(default_factory=list)
 
 
 def load(path: Path) -> Config:
@@ -68,6 +71,9 @@ def load(path: Path) -> Config:
         redact_paths=bool(privacy.get("redact_paths", True)),
         redact_env=bool(privacy.get("redact_env", True)),
         source=path,
+        claude_paths=path_list("claude"),
+        gemini_paths=path_list("gemini"),
+        cursor_paths=path_list("cursor"),
     )
     validate(config)
     if "workspaces" not in paths:
@@ -87,7 +93,14 @@ def validate(config: Config) -> None:
         raise ValueError("server.port must be between 1 and 65535")
     if config.stale_timeout < 1 or config.history_cap < 1:
         raise ValueError("stale_timeout and history_cap must be positive")
-    for key, items in (("codex", config.codex_paths), ("intellij", config.idea_paths), ("workspaces", config.workspaces)):
+    for key, items in (
+        ("codex", config.codex_paths),
+        ("intellij", config.idea_paths),
+        ("claude", config.claude_paths),
+        ("gemini", config.gemini_paths),
+        ("cursor", config.cursor_paths),
+        ("workspaces", config.workspaces),
+    ):
         if any(not isinstance(p, Path) for p in items):
             raise ValueError(f"{key} paths must be filesystem paths")
 

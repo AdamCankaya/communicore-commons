@@ -1,4 +1,4 @@
-import { ChangeDetectionStrategy, Component, input, output } from "@angular/core";
+import { ChangeDetectionStrategy, Component, computed, input, output, signal } from "@angular/core";
 import { DatePipe } from "@angular/common";
 import { Live, Persona, statusLabel } from "./models";
 
@@ -8,6 +8,8 @@ export interface DrawerViewItem {
   workspace?: string;
   tools: string;
 }
+
+type HistoryFilter = "all" | "tools" | "errors" | "turns";
 
 @Component({
   selector: "cc-pavilion-notes-drawer",
@@ -71,6 +73,7 @@ export interface DrawerViewItem {
           <p>Codex role · {{ codexRoleFn()(item()) }}</p>
           <p>File access · {{ fileAccessFn()(item().live) }}</p>
           @if (item().live?.model) { <p>Model · {{ item().live?.model }}</p> }
+          @if (item().live?.session_source) { <p>Source · {{ item().live?.session_source }}</p> }
           <p>Recently used tools · {{ item().tools || "None observed" }}</p>
         </div>
         <div class="drawer-section">
@@ -89,7 +92,14 @@ export interface DrawerViewItem {
         <p>{{ displayStatusFn()(item().live) === "idle" ? "Waiting for activity" : item().live?.current_task || "Waiting for the next turn." }}</p>
       </div>
       <div class="drawer-section runtime">
-        <div class="eyebrow">CURRENT PRESENCE</div>
+        <div class="recent-heading">
+          <div class="eyebrow">CURRENT PRESENCE</div>
+          @if (item().live) {
+            <button type="button" class="quiet-button copy-summary-btn" (click)="copySummary()">
+              {{ copyFeedback() || "Copy summary" }}
+            </button>
+          }
+        </div>
         <div class="runtime-grid">
           @if (item().live?.thread_title) { <span>CONVERSATION</span><b>{{ item().live?.thread_title }}</b> }
           <span>STATUS</span><b>{{ statusLabel(displayStatusFn()(item().live)) }}</b
@@ -100,6 +110,9 @@ export interface DrawerViewItem {
             item().live?.runtime_id ?? "No active thread"
           }}</b
           ><span>TURN COUNT</span><b>{{ item().live?.turn_count ?? 0 }}</b>
+          @if (elapsedLabel(); as elapsed) { <span>ELAPSED</span><b>{{ elapsed }}</b> }
+          @if (item().live?.error_count) { <span>ERRORS</span><b>{{ item().live?.error_count }}</b> }
+          @if (topToolsLabel(); as topTools) { <span>TOP TOOLS</span><b>{{ topTools }}</b> }
           @if (item().live?.agent_nickname) { <span>CODEX NAME</span><b>{{ item().live?.agent_nickname }}</b> }
           @if (isDemo() && item().live?.read_only === true) { <span>PERMISSIONS</span><b>READ ONLY</b> }
           @if (isDemo() && item().live?.agent_role) { <span>CODEX ROLE</span><b>{{ item().live?.agent_role }}</b> }
@@ -145,9 +158,17 @@ export interface DrawerViewItem {
       <div class="drawer-section recent">
         <div class="recent-heading">
           <div class="eyebrow">RECENT ACTIVITY</div>
-          <span>{{ item().live?.history?.length ?? 0 }} EVENTS</span>
+          <span>{{ filteredHistory().length }} / {{ item().live?.history?.length ?? 0 }} EVENTS</span>
         </div>
-        @for (e of item().live?.history ?? []; track $index) {
+        @if ((item().live?.history?.length ?? 0) > 0) {
+          <div class="history-filters" role="group" aria-label="Filter recent activity">
+            @for (f of historyFilters; track f.id) {
+              <button type="button" class="history-chip" [class.active]="historyFilter() === f.id"
+                [attr.aria-pressed]="historyFilter() === f.id" (click)="historyFilter.set(f.id)">{{ f.label }}</button>
+            }
+          </div>
+        }
+        @for (e of filteredHistory(); track $index) {
           <div class="event-row">
             <span class="event-dot" aria-hidden="true"></span
             ><span class="mono event-time">{{ e.ts | date: "HH:mm:ss" }}</span
@@ -164,6 +185,14 @@ export interface DrawerViewItem {
 })
 export class PavilionNotesDrawerComponent {
   readonly statusLabel = statusLabel;
+  readonly historyFilters: Array<{ id: HistoryFilter; label: string }> = [
+    { id: "all", label: "All" },
+    { id: "tools", label: "Tools" },
+    { id: "errors", label: "Errors" },
+    { id: "turns", label: "Turns" },
+  ];
+  readonly historyFilter = signal<HistoryFilter>("all");
+  readonly copyFeedback = signal("");
   readonly item = input.required<DrawerViewItem>();
   readonly isDemo = input(false);
   readonly bindingError = input("");
@@ -181,4 +210,58 @@ export class PavilionNotesDrawerComponent {
   readonly pickerSearchChange = output<string>();
   readonly pickerThemeChange = output<string>();
   readonly rebind = output<{ item: { persona: Persona; live?: Live }; agentId: string }>();
+
+  readonly elapsedLabel = computed(() => {
+    const live = this.item().live;
+    if (!live?.started_ts || !live?.ts) return "";
+    const diffSec = Math.max(0, Math.round((Date.parse(live.ts) - Date.parse(live.started_ts)) / 1000));
+    if (!Number.isFinite(diffSec)) return "";
+    if (diffSec < 60) return `${diffSec}s`;
+    const mins = Math.floor(diffSec / 60);
+    const secs = diffSec % 60;
+    return mins < 60 ? `${mins}m ${secs}s` : `${Math.floor(mins / 60)}h ${mins % 60}m`;
+  });
+
+  readonly topToolsLabel = computed(() => {
+    const counts = this.item().live?.tool_counts;
+    if (!counts) return "";
+    const entries = Object.entries(counts).sort((a, b) => b[1] - a[1]).slice(0, 4);
+    return entries.map(([name, n]) => `${name} (${n})`).join(" · ");
+  });
+
+  readonly filteredHistory = computed(() => {
+    const events = this.item().live?.history ?? [];
+    const filter = this.historyFilter();
+    if (filter === "all") return events;
+    if (filter === "tools") return events.filter(e => e.status === "tool" || !!e.tool);
+    if (filter === "errors") return events.filter(e => e.status === "error");
+    return events.filter(e => e.status === "done" || e.status === "thinking");
+  });
+
+  copySummary(): void {
+    const it = this.item();
+    const live = it.live;
+    if (!live) return;
+    const parts = [
+      `${it.persona.name} — ${statusLabel(this.displayStatusFn()(live))}`,
+      `Project: ${it.workspace ? this.projectNameFn()(it.workspace) : "Available"}`,
+      `Turns: ${live.turn_count ?? 0}`,
+      live.error_count ? `Errors: ${live.error_count}` : "",
+      this.elapsedLabel() ? `Elapsed: ${this.elapsedLabel()}` : "",
+      this.topToolsLabel() ? `Tools: ${this.topToolsLabel()}` : "",
+      `Task: ${live.current_task || "Waiting"}`,
+    ].filter(Boolean);
+    const text = parts.join(" | ");
+    if (navigator?.clipboard?.writeText) {
+      navigator.clipboard.writeText(text).then(
+        () => {
+          this.copyFeedback.set("Copied");
+          setTimeout(() => this.copyFeedback.set(""), 1800);
+        },
+        () => this.copyFeedback.set("Copy unavailable"),
+      );
+    } else {
+      this.copyFeedback.set("Copy unavailable");
+    }
+  }
 }

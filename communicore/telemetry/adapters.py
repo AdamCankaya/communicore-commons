@@ -24,6 +24,7 @@ SOURCE_LABELS = {
     "thread_spawn": "Subagent",
     "claude": "Claude Code",
     "claude_code": "Claude Code",
+    "claude code": "Claude Code",
     "gemini": "Gemini",
     "antigravity": "Antigravity",
     "cursor": "Cursor",

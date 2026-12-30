@@ -209,6 +209,32 @@ import { ProjectSettingsComponent } from "./project-settings.component";
               ></span
             >
           </button>
+          @if (entry.live) {
+            @let workers = childWorkers(entry.live);
+            @if (workers.length > 0) {
+              @let openWorkers = areWorkersExpanded(entry.live);
+              @let activeWorkers = activeChildCount(workers);
+              <button type="button" class="worker-toggle"
+                [attr.aria-expanded]="openWorkers"
+                (click)="toggleWorkers(entry.live, $event)">
+                <span>{{ workers.length }} {{ workers.length === 1 ? "worker" : "workers" }}</span>
+                @if (activeWorkers > 0) { <span class="worker-active-dot">{{ activeWorkers }} active</span> }
+                <span aria-hidden="true">{{ openWorkers ? "−" : "+" }}</span>
+              </button>
+              @if (openWorkers) {
+                <div class="worker-tree" role="list" [attr.aria-label]="entry.persona.name + ' background workers'">
+                  @for (worker of workers; track worker.workspace + ":" + worker.runtime_id) {
+                    <button type="button" class="worker-row" role="listitem"
+                      (click)="open(workerPersona(worker), worker, $event, worker.workspace)">
+                      <span class="worker-row-name">{{ workerPersona(worker).name }}</span>
+                      <span class="worker-row-status">{{ statusLabel(displayStatus(worker)) }}</span>
+                      <span class="worker-row-task">{{ worker.current_task || "Waiting" }}</span>
+                    </button>
+                  }
+                </div>
+              }
+            }
+          }
         </article>
       </ng-template>
       @if (hasLiveProjects() && workspaceFilter() === "all") {
@@ -433,7 +459,28 @@ export class AppComponent implements OnInit {
   readonly projectMessage = signal("");
   readonly projectError = signal("");
   readonly PROJECT_PREVIEW_LIMIT = 4;
-  private readonly expandedProjects = signal<Record<string, boolean>>({});
+  readonly expandedProjects = signal<Record<string, boolean>>({});
+  private readonly expandedWorkers = signal<Record<string, boolean>>({});
+  childWorkers(parent: Live): Live[] {
+    return Object.values(this.store.live()).filter(
+      agent => agent.workspace === parent.workspace && agent.parent_thread_id === parent.runtime_id && agent.runtime_id !== parent.runtime_id,
+    );
+  }
+  activeChildCount(workers: Live[]): number {
+    return workers.filter(w => ["thinking", "tool"].includes(w.status)).length;
+  }
+  areWorkersExpanded(parent: Live): boolean {
+    return !!this.expandedWorkers()[`${parent.workspace}:${parent.runtime_id}`];
+  }
+  toggleWorkers(parent: Live, event: Event): void {
+    event.stopPropagation();
+    const key = `${parent.workspace}:${parent.runtime_id}`;
+    this.expandedWorkers.update(cur => ({ ...cur, [key]: !cur[key] }));
+  }
+  workerPersona(worker: Live): Persona {
+    return this.projects().find(p => p.label === worker.workspace)?.personas.find(p => p.id === worker.agent_id)
+      ?? this.unassigned(worker);
+  }
   readonly projectsCollapsed = signal(false);
   readonly showConnectHelp = signal(false);
   readonly projects = computed(() => {

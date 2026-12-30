@@ -25,6 +25,7 @@ from .codex_adapter import (
     oversized_prompt as _codex_oversized_prompt,
     recover_latest_turn_context as _codex_recover_latest_turn_context,
 )
+from . import claude_adapter, cursor_adapter, gemini_adapter
 from .session_titles import SessionTitles, session_index_for
 
 
@@ -374,6 +375,18 @@ class Engine:
                 if task == "Using a tool":
                     event["current_task"] = "Using " + tool_name
         event["is_subagent"] = _is_subagent(raw)
+        raw_parent = raw.get("parent_thread_id")
+        if isinstance(raw_parent, str):
+            parent = raw_parent.strip()
+            if (
+                parent
+                and parent != runtime
+                and len(parent) <= 160
+                and parent not in {".", ".."}
+                and all(c.isalnum() or c in "-_." for c in parent)
+                and redact(parent) == parent
+            ):
+                event["parent_thread_id"] = parent
         if isinstance(raw.get("ide_open"), bool):
             event["ide_open"] = raw["ide_open"]
         if isinstance(raw.get("thread_title"), str):
@@ -414,7 +427,7 @@ class Engine:
         if prompt_profile:
             event["prompt_profile"] = prompt_profile
         if old:
-            for field in ("thread_title", "ide_open", "prompt_profile"):
+            for field in ("thread_title", "ide_open", "prompt_profile", "parent_thread_id", "started_ts"):
                 if field in old and field not in event:
                     event[field] = old[field]
             for field in ("agent_nickname", "agent_role", "model", "session_source"):
@@ -422,9 +435,23 @@ class Engine:
                     event[field] = old[field]
             if "is_subagent" not in raw:
                 event["is_subagent"] = old.get("is_subagent", False)
-        if old and all(event.get(k) == old.get(k) for k in (*event, "detail")):
+            event["tool_counts"] = dict(old.get("tool_counts") or {})
+            event["error_count"] = int(old.get("error_count", 0))
+        else:
+            event["started_ts"] = event["ts"]
+            event["tool_counts"] = {}
+            event["error_count"] = 0
+        if old and all(event.get(k) == old.get(k) for k in (*event, "detail") if k not in {"tool_counts", "error_count", "started_ts"}):
             old["_heartbeat"] = time.monotonic()
             return event
+        if event.get("tool"):
+            tool_key = str(event["tool"])
+            counts = dict(event.get("tool_counts") or {})
+            if tool_key in counts or len(counts) < 24:
+                counts[tool_key] = counts.get(tool_key, 0) + 1
+            event["tool_counts"] = counts
+        if event.get("status") == "error" and (not old or old.get("status") != "error"):
+            event["error_count"] = int(event.get("error_count", 0)) + 1
         cap = max(1, int(getattr(self.config, "history_cap", 100)))
         history = old["history"] if old else deque(maxlen=cap)
         history.append(dict(event))
@@ -607,7 +634,13 @@ class Engine:
 
     def discover(self):
         """Collect filenames without accessing live state, safe for a background thread."""
-        roots = list(getattr(self.config, "codex_paths", [])) + list(getattr(self.config, "idea_paths", []))
+        roots = (
+            list(getattr(self.config, "codex_paths", []))
+            + list(getattr(self.config, "idea_paths", []))
+            + list(getattr(self.config, "claude_paths", []))
+            + list(getattr(self.config, "gemini_paths", []))
+            + list(getattr(self.config, "cursor_paths", []))
+        )
         paths: set[Path] = set()
         for root in roots:
             root = Path(root)
@@ -873,6 +906,18 @@ class Engine:
                 event = {k: raw[k] for k in ("runtime_id", "workspace", "status", "current_task",
                                              "turn_count", "ts", "tool_name", "tool", "read_only", "ide_open",
                                              "is_subagent", "thread_title", "parent_thread_id") if k in raw}
+            elif claude_adapter.can_handle(raw):
+                meta = self._sessions.setdefault(path, {})
+                event = claude_adapter.decode(path, raw, meta, self._project_for, _now)
+                profile = meta.get("prompt_profile")
+            elif gemini_adapter.can_handle(path, raw):
+                meta = self._sessions.setdefault(path, {})
+                event = gemini_adapter.decode(path, raw, meta, self._project_for, _now)
+                profile = meta.get("prompt_profile")
+            elif cursor_adapter.can_handle(path, raw):
+                meta = self._sessions.setdefault(path, {})
+                event = cursor_adapter.decode(path, raw, meta, self._project_for, _now)
+                profile = meta.get("prompt_profile")
             else:
                 event = self._decode_rollout(path, raw)
                 profile = self._sessions.get(path, {}).get("prompt_profile")

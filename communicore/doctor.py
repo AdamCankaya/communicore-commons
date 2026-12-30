@@ -83,7 +83,13 @@ def check(config: Config, *, check_port: bool = False, check_guides: bool = True
         warnings.append("Roster file is missing or unreadable")
     if not config.avatars.is_dir():
         warnings.append("Avatar directory is missing or unreadable")
-    for label, paths in (("Codex", config.codex_paths), ("IntelliJ", config.idea_paths)):
+    for label, paths in (
+        ("Codex", config.codex_paths),
+        ("IntelliJ", config.idea_paths),
+        ("Claude", getattr(config, "claude_paths", [])),
+        ("Gemini", getattr(config, "gemini_paths", [])),
+        ("Cursor", getattr(config, "cursor_paths", [])),
+    ):
         for path in paths:
             if not path.exists():
                 warnings.append(f"A configured {label} watch path is unavailable")

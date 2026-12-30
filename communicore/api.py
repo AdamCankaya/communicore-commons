@@ -283,8 +283,12 @@ def create_app(config, directory: Path, demo=False):
 
     @app.get("/api/config")
     async def summary():
+        active_adapters = ["codex"]
+        for name, attr in (("claude", "claude_paths"), ("gemini", "gemini_paths"), ("cursor", "cursor_paths")):
+            if getattr(config, attr, []):
+                active_adapters.append(name)
         return dict(stale_timeout=config.stale_timeout, history_cap=config.history_cap,
-                    replay=demo, demo=demo)
+                    replay=demo, demo=demo, adapters=active_adapters)
 
     @app.get("/api/diagnostics")
     async def diagnostics():
@@ -607,7 +611,7 @@ def create_app(config, directory: Path, demo=False):
             raise HTTPException(422)
         event = {k: raw[k] for k in ("workspace", "runtime_id", "status", "current_task",
                                     "turn_count", "ts", "tool_name", "agent_nickname", "agent_role", "thread_title",
-                                    "sandbox_mode", "approval_policy", "model", "session_source") if k in raw}
+                                    "parent_thread_id", "sandbox_mode", "approval_policy", "model", "session_source") if k in raw}
         if any(not isinstance(v, str) for k, v in event.items() if k != "turn_count"):
             raise HTTPException(422)
         for field in ("read_only", "ide_open", "is_subagent", "network_access"):

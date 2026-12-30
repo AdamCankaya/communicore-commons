@@ -35,6 +35,10 @@ export interface Live {
   ambiguous?: boolean;
   review_assignment?: boolean;
   is_subagent?: boolean;
+  parent_thread_id?: string;
+  started_ts?: string;
+  tool_counts?: Record<string, number>;
+  error_count?: number;
   thread_title?: string | null;
   ide_open?: boolean | null;
   read_only?: boolean | null;
