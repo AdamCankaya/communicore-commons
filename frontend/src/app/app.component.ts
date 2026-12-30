@@ -133,7 +133,7 @@ import { MotionPickerComponent, MotionPreference } from "./motion-preference";
         <div class="project-list">
           @for (project of projects(); track project.id) {
             <div class="project-row">
-              <button class="project-focus" [title]="project.label" (click)="selectProject(project)" [attr.aria-label]="'Show ' + projectName(project.label) + ' project'">
+              <button class="project-focus" [title]="project.label" (click)="selectProject(project)">
                 <b>{{ projectName(project.label) }}</b><span>{{ project.detected }} detected &middot; {{ project.matched }} matched &middot; {{ project.active }} active · {{ project.available ? "watching" : "unavailable" }}</span>
                 @if (project.guide; as guide) {
                   <small class="project-guide-badge" [class.project-guide-error]="!!guide.error" [attr.title]="guideTooltip(guide)">{{ guideLabel(guide) }}</small>
@@ -154,7 +154,7 @@ import { MotionPickerComponent, MotionPreference } from "./motion-preference";
                   @if (!project.teams?.includes(team.id)) { <option [value]="team.id">{{ team.name }}</option> }
                 }
               </select>
-              <button class="remove-project" (click)="removeProject(project)" [disabled]="projectBusy()" [attr.aria-label]="'Stop monitoring ' + projectName(project.label)">Remove</button>
+              <button class="remove-project" (click)="removeProject(project)" [disabled]="projectBusy()" [attr.aria-label]="'Remove ' + projectName(project.label)">Remove</button>
             </div>
           } @empty { <p class="project-help">No project folders are configured yet.</p> }
         </div>

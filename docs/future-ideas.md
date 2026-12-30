@@ -1,6 +1,6 @@
 # Future ideas
 
-## Expandable project cards (implemented in 0.4-alpha-SNAPSHOT)
+## Expandable project cards (implemented in 0.4-alpha)
 
 Give each monitored project a card that previews its own roster and live team. Show the project name, roster, active count, a few agent portraits with text statuses, and the number of additional agents. Idle projects stay visible.
 

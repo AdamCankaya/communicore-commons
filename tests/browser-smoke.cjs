@@ -128,7 +128,10 @@ with socket.socket() as sock:
     const waitState = status => preview.locator('.status-orbit.' + status).waitFor({timeout: 4500});
     await waitState('thinking');
     await editor.getByRole('button', {name:'Pause preview'}).click();
-    assert(await preview.evaluate(el => el.getAnimations({subtree:true}).every(a => a.playState === 'paused')));
+    await page.waitForFunction(el => {
+      const anims = el.getAnimations({subtree:true});
+      return anims.length > 0 && anims.every(a => a.playState === 'paused');
+    }, await preview.elementHandle(), {timeout: 1500});
     await editor.getByRole('button', {name:'Resume preview'}).click();
     for (const state of ['tool', 'thinking', 'done']) await waitState(state);
     await pause(200);

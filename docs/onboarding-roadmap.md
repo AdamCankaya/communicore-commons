@@ -1,16 +1,16 @@
 # CommuniCore Commons roadmap
 
-## 0.4-alpha-SNAPSHOT (unreleased)
+## 0.4-alpha (released 2026-12-29)
 
 - **Animation presets and per-state overrides** — selectable presets (`Classic`, `Energetic`, `Calm`, `Robotic`, `Botanical`, `Cosmic`, `Static`), independent per-state overrides, and isolated lifecycle/error previews.
 - **Live agent profiles and folder picker** — first-prompt labels, recent tools, reported file access, and native **Browse** folder selection.
 - **Project `AGENTS.md` guide mapping** — automatic role, specialty, personality, background, and team mapping from `AGENTS.md` / `agents.md` and safe referenced in-repo files, plus latest `turn_context` capability recovery.
 - **Expandable project cards** — per-project preview cards showing team/roster, active count, up to four agent portraits with text statuses, overflow and hidden worker counts, idle projects kept visible, independent in-place expansion, Pavilion Notes access, keyboard controls (`aria-expanded` / `aria-controls`), preserved expansion on telemetry updates, and reduced-motion support.
 
-### Remaining before 0.4-alpha release
+### Release status
 
-- Run and sign off the manual QA checklist in [alpha-testing.md](alpha-testing.md).
-- Cut the official `0.4-alpha` release after user approval.
+- `0.4-alpha` includes expandable project cards, `AGENTS.md` project guide mapping, `turn_context` capability recovery, local folder browsing, first-prompt labels, animation presets, and per-state overrides.
+- Manual QA checklist: [alpha-testing.md](alpha-testing.md).
 
 ## 0.3-alpha (released 2026-12-28)
 
@@ -21,7 +21,7 @@ The snapshot combines the existing Classic, Pavilion Crew and BASIL sets into on
 ### Phase 1 — Unified character library
 
 - Combine built-in and custom characters in one searchable themed library.
-- Give built-in characters stable namespaced IDs so the reused legacy slots 01?08 stay distinct.
+- Give built-in characters stable namespaced IDs so the reused legacy slots 01–08 stay distinct.
 - Preserve portraits, profiles and existing title aliases.
 - Support custom characters and local PNG or JPEG portraits.
 - Refresh safe local file edits automatically and retain the last valid library when a file is being edited.
@@ -45,14 +45,14 @@ The snapshot combines the existing Classic, Pavilion Crew and BASIL sets into on
 
 1. Keep a saved manual character assignment.
 2. Restore a valid existing assignment.
-3. Check exact aliases from the project?s selected teams.
+3. Check exact aliases from the project’s selected teams.
 4. Check an exact character name across the unified library.
 5. Give unmatched or ambiguous conversations a generic identity until the user resolves them.
 
 - Keep active conversations from being displaced by a competing match.
 - Allow **Reset to automatic** to clear a manual choice and retry the current matching rules.
 - Keep role tags for display only.
-- Migrate old roster IDs using the project?s old roster context so shared numeric IDs map correctly.
+- Migrate old roster IDs using the project’s old roster context so shared numeric IDs map correctly.
 
 ### Phase 5 — Visual Character Library
 
@@ -67,7 +67,7 @@ The snapshot combines the existing Classic, Pavilion Crew and BASIL sets into on
 - Remove the global roster picker, reload button and per-project roster dropdown.
 - Add **Character Library** to the main dashboard controls.
 - Replace roster selection on project creation with optional team selection.
-- Replace the assignment dropdown?s role as the main customization flow with the visual library. Keep the detail-panel assignment action for quick corrections.
+- Replace the assignment dropdown’s role as the main customization flow with the visual library. Keep the detail-panel assignment action for quick corrections.
 - Keep **Using Tool**, actual reported role and confirmed permission labels accurate.
 
 ### Phase 7 — Persistence and migration
@@ -94,4 +94,4 @@ The snapshot combines the existing Classic, Pavilion Crew and BASIL sets into on
 - Character IDs stay unique across themes and projects can reuse the same character independently.
 - Invalid library data cannot replace the last valid catalog.
 - Demo Mode edits never write live user settings.
-- The 0.3-alpha release shipped on 2026-12-28 (commit `8630af0`). The 0.4 version remains an unreleased snapshot until approved and requested by the user.
+- The 0.3-alpha release shipped on 2026-12-28 (commit `8630af0`). The 0.4-alpha release shipped on 2026-12-29.

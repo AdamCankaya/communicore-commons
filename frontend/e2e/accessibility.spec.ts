@@ -150,14 +150,8 @@ test("expandable project cards preserve focus, expand independently and pass axe
   await expect(betaToggle).toContainText("No team");
   await expect(betaToggle).toContainText("Idle");
 
-  const collapsedAudit = await new AxeBuilder({ page })
-    .withTags(["wcag2a", "wcag2aa", "wcag21aa"])
-    .analyze();
+  const collapsedAudit = await new AxeBuilder({ page }).analyze();
   expect(collapsedAudit.violations).toEqual([]);
-  const collapsedCardsAudit = await new AxeBuilder({ page })
-    .include(".project-cards")
-    .analyze();
-  expect(collapsedCardsAudit.violations).toEqual([]);
 
   await alphaToggle.focus();
   await page.keyboard.press("Enter");
@@ -170,14 +164,8 @@ test("expandable project cards preserve focus, expand independently and pass axe
   await expect(betaToggle).toHaveAttribute("aria-expanded", "true");
   await expect(betaToggle).toBeFocused();
 
-  const expandedAudit = await new AxeBuilder({ page })
-    .withTags(["wcag2a", "wcag2aa", "wcag21aa"])
-    .analyze();
+  const expandedAudit = await new AxeBuilder({ page }).analyze();
   expect(expandedAudit.violations).toEqual([]);
-  const expandedCardsAudit = await new AxeBuilder({ page })
-    .include(".project-cards")
-    .analyze();
-  expect(expandedCardsAudit.violations).toEqual([]);
 
   const agentCard = page.getByRole("button", { name: /Inspect Character 1/ });
   await agentCard.focus();

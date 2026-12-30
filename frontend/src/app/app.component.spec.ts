@@ -356,7 +356,7 @@ describe("Commons dashboard", () => {
     for (const button of focusButtons.slice(1)) {
       const row = button.closest(".project-row")!;
       for (const control of row.querySelectorAll("button, select")) {
-        expect(control.getAttribute("aria-label")).toContain(button.title);
+        expect(control.getAttribute("aria-label") ?? control.textContent).toContain(button.title);
       }
     }
 

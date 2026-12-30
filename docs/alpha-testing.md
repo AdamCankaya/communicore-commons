@@ -1,4 +1,4 @@
-# CommuniCore Commons 0.4-alpha-SNAPSHOT testing checklist
+# CommuniCore Commons 0.4-alpha testing checklist
 
 Record the platform, versions and outcome for each check.
 

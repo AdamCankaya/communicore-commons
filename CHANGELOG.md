@@ -1,6 +1,6 @@
 # CommuniCore Commons changelog
 
-## 0.4-alpha-SNAPSHOT (unreleased)
+## 0.4-alpha (2026-12-29)
 
 - Added expandable project cards in Live Mode's **All projects** view. Each card previews the project's team(s), active count, up to four agent portraits with text statuses, and overflow/hidden worker counts while keeping idle projects visible. Expand multiple projects independently in place, keep expansion across telemetry updates, open Pavilion Notes from any expanded card, and respect keyboard focus and reduced motion. Use the **Project** dropdown for a focused single-project view.
 - Automatically read each monitored project's `AGENTS.md` (or `agents.md`) — and safe referenced in-repo files such as `agent_registry.json`, `INVESTIGATOR_GUIDE.md`, and `TEAM_DIRECTORY.md` — when adding or refreshing a folder. Map documented roles, specialties, personalities, backgrounds and aliases to that project's character cards, and auto-select matching teams when no team is chosen.
@@ -8,11 +8,9 @@
 - Show `AGENTS.md` mapping counts under Monitored Projects, mapped roles on live cards, and a **Project Guide** section in Pavilion Notes. Edits and deletions refresh automatically without changing the global Character Library or reported permissions.
 - Choose a local folder with **Browse** under Monitored Projects, then confirm with **Add project**.
 - Live agent profiles now show reported file access, recent tools and recognized labels from the first prompt. Demo characters retain their biographies.
-
 - Customize Idle, Thinking, Using Tool, Done and Error independently. Each state can follow its preset, use a compatible built-in effect or stay still.
 - Play, pause and resume isolated success and error previews. Reset one state or all overrides before saving.
 - Botanical now blooms on completion and folds its leaves on error. Existing characters, presets and team assignments remain compatible.
-
 - Choose Classic, Energetic, Calm, Robotic, Botanical, Cosmic or Static for each custom character. Existing portraits default to Classic.
 - Preview states and replay completion and error effects in the Character Library without changing agent activity. Dashboard motion preferences apply to previews too.
 - Save a preset with a character in the local library or specify it in a roster. Existing teams and assignments continue to work.

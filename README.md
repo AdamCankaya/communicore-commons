@@ -1,6 +1,6 @@
 # CommuniCore Commons
 
-**0.4-alpha-SNAPSHOT** · [Changelog](CHANGELOG.md) · [Roadmap](docs/onboarding-roadmap.md) · [MIT License](LICENSE)
+**0.4-alpha** · [Changelog](CHANGELOG.md) · [Roadmap](docs/onboarding-roadmap.md) · [MIT License](LICENSE)
 
 Watch your Codex threads work side by side on a local dashboard. Each card shows an agent represented by a character. Open it to see the task, turn count and recent redacted activity. A single Character Library groups characters by theme, and reusable teams help match recurring agents automatically.
 
@@ -112,7 +112,7 @@ On the first Live launch with existing settings, CommuniCore saves copies of the
 
 Existing installations can keep their `[paths]` roster and avatar settings, named profiles, `workspace_rosters`, and `--roster` launch option. Existing project roster choices are carried forward as teams, and old saved character IDs are migrated to namespaced library IDs. The dashboard no longer asks for a roster or avatar directory during first-run setup.
 
-The unified user-editable library is stored in `character-library.json` beside the local binding database. Custom character portraits are kept with that local library. Keep these generated files out of source control. Built-in character and theme definitions remain in the project?s bundled roster files for compatibility and are reloaded automatically when they change.
+The unified user-editable library is stored in `character-library.json` beside the local binding database. Custom character portraits are kept with that local library. Keep these generated files out of source control. Built-in character and theme definitions remain in the project’s bundled roster files for compatibility and are reloaded automatically when they change.
 
 ### Manual installation and Demo Mode
 
@@ -253,4 +253,4 @@ See [architecture and desktop packaging](docs/architecture.md), [REST, SSE and h
 
 ### Build a release archive
 
-From a trusted checkout with the project dependencies installed, run `.venv\Scripts\python.exe -m tools.release` on Windows or `.venv/bin/python -m tools.release` on macOS or Linux. The command packages Git-tracked files and the compiled dashboard into `dist/CommuniCore-0.4-alpha-SNAPSHOT.zip`. Review tracked files before distributing the archive.
+From a trusted checkout with the project dependencies installed, run `.venv\Scripts\python.exe -m tools.release` on Windows or `.venv/bin/python -m tools.release` on macOS or Linux. The command packages Git-tracked files and the compiled dashboard into `dist/CommuniCore-0.4-alpha.zip`. Review tracked files before distributing the archive.
