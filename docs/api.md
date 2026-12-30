@@ -5,7 +5,9 @@ The default origin is `http://127.0.0.1:4747`. Use the configured host and port 
 | Method and path | Contract |
 | --- | --- |
 | GET /api/health | Service health |
-| GET /api/config | `stale_timeout`, `history_cap`, `demo`, and compatibility alias `replay` |
+| GET /api/config | `stale_timeout`, `history_cap`, `demo`, compatibility alias `replay`, and active `adapters` |
+| GET /api/settings | Safe runtime config (`stale_timeout`, `history_cap`, `redact_paths`, `redact_env`), read-only `host`, `port`, `adapters`, and `demo` |
+| PUT /api/settings | Update `stale_timeout`, `history_cap`, `redact_paths`, and/or `redact_env` atomically in `config.toml` (in-memory only in Demo Mode). Requires `X-CommuniCore: 1` |
 | GET /api/diagnostics | Warnings as strings |
 | GET /api/workspaces | Project catalog, current team IDs, optional `guide` summary, unified library, and Demo Mode state |
 | POST /api/workspaces | Add a folder with `path` and optional `teams` array. New projects default to no team unless a root `AGENTS.md`/`agents.md` matches teams automatically |
@@ -13,8 +15,10 @@ The default origin is `http://127.0.0.1:4747`. Use the configured host and port 
 | DELETE /api/workspaces/{id} | Stop monitoring a root without deleting project files |
 | GET /api/library | Themed characters and built-in and custom teams. Team members include configured aliases. Portraits use local image URLs |
 | POST /api/library | Create or edit a custom character, create or edit a custom team, delete a custom team, or assign team IDs to a project. Browser mutation header required |
+| GET /api/library/export | Export custom characters (with portraits/animations) and custom teams as a sanitized `communicore-library-pack` JSON file. Optional comma-separated `characters` / `teams` filters. Excludes projects and tokens |
+| POST /api/library/import | Validate and merge a `communicore-library-pack` JSON object (10 MiB cap). Supports `dry_run` preview and `conflict` (`skip`, `duplicate`, `overwrite`). Requires `X-CommuniCore: 1` |
 | GET /api/portraits/{character_id} | Character image bytes with ETag |
-| GET /api/agents | Latest states with bounded history, `is_subagent`, optional `prompt_profile`, allowlisted `sandbox_mode`/`approval_policy`/`network_access`/`model`/`session_source`, and tool event names in `tool` |
+| GET /api/agents | Latest states with bounded history, `is_subagent`, optional `parent_thread_id`, `started_ts`, `tool_counts`, `error_count`, `prompt_profile`, allowlisted `sandbox_mode`/`approval_policy`/`network_access`/`model`/`session_source`, and tool event names in `tool` |
 | GET /api/events | Same-origin server-sent event stream |
 | POST /api/ingest | Bearer-authenticated normalized event, returns sanitized state |
 | POST /api/bindings/{runtime_id} | Send `workspace` and `agent_id` for manual assignment. Send `automatic: true` to clear the manual choice and rerun matching |

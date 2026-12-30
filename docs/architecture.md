@@ -4,9 +4,9 @@ The browser loads the Angular production bundle over loopback. The daemon owns l
 
 ## From a turn to a card
 
-1. The watcher discovers Codex JSONL sources and tracks byte offsets. Normalized hooks use the same ingestion path.
-2. The adapter resolves each session to an explicitly selected project root. A deeper selected root takes precedence.
-3. The daemon redacts task and conversation metadata, finds a project character or creates a generic identity, then updates a bounded event history per runtime.
+1. The watcher discovers JSONL sources across configured watch lists (`codex`, `intellij`, optional `claude`, `gemini`, `cursor`) and reads appended bytes off the event loop (`read_batch` / `apply_batch`). Normalized hooks use the same ingestion path.
+2. Adapters implement the `TelemetryAdapter` protocol (`communicore/telemetry/adapters.py`): Codex (`codex_adapter.py`), Claude Code (`claude_adapter.py`), Gemini/Antigravity (`gemini_adapter.py`), and Cursor (`cursor_adapter.py`). Each resolves sessions to an explicitly selected project root; deeper selected roots take precedence.
+3. The daemon redacts task and conversation metadata, preserves validated `parent_thread_id` links and derived metrics (`started_ts`, `tool_counts`, `error_count`), finds a project character or creates a generic identity, then updates a bounded event history per runtime.
 4. The engine handles manual, saved and name or team alias matching. Unknown or ambiguous agents do not occupy an unrelated character. Active agents are not displaced by another conversation.
 5. SSE clients receive the current character library, project catalog and live snapshot before incremental updates. Browser views combine project state, character profiles and local visibility preferences.
 

@@ -4,6 +4,15 @@
 
 All future work proceeds under `0.5-alpha-SNAPSHOT`.
 
+## 0.5-alpha-SNAPSHOT (in progress on branch)
+
+- **CI & release alignment** — GitHub Actions CI workflow (`.github/workflows/ci.yml`) and dynamic archive versioning in `tools/release.py`.
+- **Reliability, redaction & diagnostics** — off-event-loop polling (`read_batch` / `apply_batch`) and `source_stamp()`, precompiled & expanded credential redaction, expanded `communicore doctor` checks, and structured `FolderPickerError` reasons.
+- **Modular architecture** — `communicore/telemetry/` adapter protocol + Codex extraction, `communicore/agents_guide/` package, extracted `project-settings` and `pavilion-notes-drawer` Angular components, and Node 26 `localStorage` test shim.
+- **Hierarchy, metrics & new adapters** — nested parent→subagent worker trees, derived session metrics (`started_ts`, `tool_counts`, `error_count`), Pavilion Notes history filters & copy summary, and optional Claude Code, Gemini/Antigravity, and Cursor adapters.
+- **Library portability & `AGENTS.md` resolver** — sanitized export/import JSON packs (`skip` / `duplicate` / `overwrite`, dry-run preview) and clickable unmatched `AGENTS.md` entry chips.
+- **Ergonomics & runtime settings** — dynamic tab title / SVG favicon badges, opt-in notifications & sound chimes, compact side-dock density, and `GET`/`PUT /api/settings` for atomic `tomlkit` updates.
+
 ## 0.4-alpha (released 2026-12-29)
 
 - **Animation presets and per-state overrides** — selectable presets (`Classic`, `Energetic`, `Calm`, `Robotic`, `Botanical`, `Cosmic`, `Static`), independent per-state overrides, and isolated lifecycle/error previews.
