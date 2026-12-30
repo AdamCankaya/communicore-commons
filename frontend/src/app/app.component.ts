@@ -6,6 +6,7 @@ import {
   viewChild,
   OnInit,
   computed,
+  effect,
   inject,
   signal,
 } from "@angular/core";
@@ -22,6 +23,8 @@ import { AnimatedAvatarComponent } from "./animated-avatar";
 import { MotionPickerComponent, MotionPreference } from "./motion-preference";
 import { PavilionNotesDrawerComponent } from "./pavilion-notes-drawer.component";
 import { ProjectSettingsComponent } from "./project-settings.component";
+import { DashboardPrefs, updateTabBadge } from "./dashboard-prefs";
+import { RuntimeSettingsComponent } from "./runtime-settings.component";
 
 @Component({
   selector: "cc-root",
@@ -34,8 +37,12 @@ import { ProjectSettingsComponent } from "./project-settings.component";
     MotionPickerComponent,
     PavilionNotesDrawerComponent,
     ProjectSettingsComponent,
+    RuntimeSettingsComponent,
   ],
-  host: { "[class.motion-off]": "motion.effective() === 'off'" },
+  host: {
+    "[class.motion-off]": "motion.effective() === 'off'",
+    "[class.density-compact]": "prefs.density() === 'compact'",
+  },
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
     <header class="topbar">
@@ -92,6 +99,7 @@ import { ProjectSettingsComponent } from "./project-settings.component";
           }
         </div>
         <app-motion-picker />
+        <cc-runtime-settings (settingsSaved)="store.setHistoryCap($event.history_cap)" />
       </section>
       @if (workspacePayload()?.replay && showConnectHelp()) {
         <section class="connect-help" aria-label="Connect your agents">
@@ -410,9 +418,16 @@ import { ProjectSettingsComponent } from "./project-settings.component";
 })
 export class AppComponent implements OnInit {
   protected readonly motion = inject(MotionPreference);
+  protected readonly prefs = inject(DashboardPrefs);
   readonly statusLabel = statusLabel;
   readonly store = inject(AgentStoreService);
   readonly stream = inject(AgentStreamService);
+  private readonly tabBadgeEffect = effect(() => {
+    const live = Object.values(this.store.live());
+    const active = live.filter(a => a.status === "thinking" || a.status === "tool").length;
+    const errors = live.filter(a => a.status === "error").length;
+    updateTabBadge(active, errors, this.stream.connected());
+  });
   private api = inject(RosterConfigService);
   private readonly visibility = inject(AgentVisibilityService);
   readonly allAgents = computed(() => Object.values(this.store.live()));
@@ -601,7 +616,15 @@ export class AppComponent implements OnInit {
     this.stream.snapshotEvents.subscribe((a) => this.store.replaceLive(a));
     this.stream.rosterEvents.subscribe((r) => this.store.setRoster(r));
     this.stream.events.subscribe((a) => {
+      const prevStatus = this.store.live()[`${a.workspace}:${a.runtime_id}`]?.status;
       this.store.merge(a);
+      if (!this.workspacePayload()?.replay && prevStatus && prevStatus !== a.status && (a.status === "done" || a.status === "error")) {
+        const started = a.started_ts ? Date.parse(a.started_ts) : NaN;
+        const ended = a.ts ? Date.parse(a.ts) : Date.now();
+        const elapsedSec = Number.isFinite(started) ? Math.max(0, (ended - started) / 1000) : 0;
+        const who = (this.projects().find(p => p.label === a.workspace)?.personas ?? this.store.personas()).find(p => p.id === a.agent_id)?.name ?? "An agent";
+        this.prefs.notify(who, a.status, a.current_task, elapsedSec);
+      }
       if (!this.rows().some(x => x.live?.workspace === a.workspace && x.live.runtime_id === a.runtime_id)) return;
       clearTimeout(this.announcementTimer);
       this.announcementTimer = setTimeout(

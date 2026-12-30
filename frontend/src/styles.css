@@ -708,3 +708,26 @@ cc-root.motion-off .card:hover { transform: none }
 .library-import-bar { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; margin: 10px 0; padding: 10px 12px; border: 1px solid #4bb7ae; border-radius: 8px; background: #132c4d; color: #e8f5f2; font: 12px var(--mono) }
 .library-import-bar select { padding: 5px 8px; background: #102348; border: 1px solid #8190ad; border-radius: 6px; color: #fff1ce }
 .library-pack-msg { margin: 6px 0; color: #9ee8d8; font: 12px var(--mono) }
+.runtime-settings-wrap { position: relative; display: inline-flex; align-items: center }
+.runtime-settings-btn { white-space: nowrap }
+.runtime-settings-panel { position: absolute; right: 0; top: calc(100% + 8px); z-index: 40; width: min(360px, 90vw); padding: 14px; border: 1px solid #6b7d9e; border-radius: 8px; background: #142647; color: #f5ebd8; box-shadow: 0 12px 28px rgba(0, 0, 0, .4) }
+.settings-grid { display: grid; gap: 10px; margin-bottom: 10px }
+.settings-grid label { display: grid; gap: 4px; font: 12px var(--mono); color: #e8dcc4 }
+.settings-grid label.settings-check { display: flex; align-items: center; gap: 8px; cursor: pointer }
+.settings-grid input[type="number"], .settings-grid select { padding: 6px 8px; border: 1px solid #8190ad; border-radius: 6px; background: #102348; color: #fff1ce; font: 12px var(--mono) }
+.settings-form { margin-top: 12px; padding-top: 12px; border-top: 1px solid #354769 }
+.settings-form .eyebrow { margin-bottom: 8px; color: #ffe08d }
+.settings-readonly { margin: 6px 0 10px; font: 11px/1.45 var(--mono); color: #c7d4ea }
+.settings-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 8px }
+.settings-msg { color: #9ee8d8; font: 11px var(--mono) }
+.settings-err { color: #ffb3a7; font: 11px var(--mono) }
+cc-root.density-compact main { padding: 0 12px }
+cc-root.density-compact .intro { min-height: 0; padding: 14px 0 10px }
+cc-root.density-compact .intro h1 { font-size: clamp(22px, 4vw, 28px) }
+cc-root.density-compact .lede { font-size: 13px }
+cc-root.density-compact .roster { grid-template-columns: repeat(auto-fit, minmax(min(100%, 190px), 1fr)); gap: 8px }
+cc-root.density-compact .card-open { padding: 10px 10px 8px }
+cc-root.density-compact .card-name { font-size: 15px }
+cc-root.density-compact .task { font-size: 12px; margin: 4px 0 }
+cc-root.density-compact app-animated-avatar { transform: scale(.82); transform-origin: left center }
+@media (max-width: 640px) { .runtime-settings-panel { position: fixed; left: 12px; right: 12px; top: auto; bottom: 12px; width: auto } }

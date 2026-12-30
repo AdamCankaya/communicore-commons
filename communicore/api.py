@@ -21,7 +21,7 @@ from . import avatars, doctor, folder_picker, roster
 from .agents_md import load_project_guide, map_guide_to_characters
 from .bindings import Bindings
 from .library import Library, character_id
-from .config import load as load_config
+from .config import load as load_config, save_runtime_settings
 from .projects import load_settings, save_settings
 from .telemetry.engine import workspace_label
 from .telemetry import Engine, replay
@@ -289,6 +289,52 @@ def create_app(config, directory: Path, demo=False):
                 active_adapters.append(name)
         return dict(stale_timeout=config.stale_timeout, history_cap=config.history_cap,
                     replay=demo, demo=demo, adapters=active_adapters)
+
+    @app.get("/api/settings")
+    async def get_settings():
+        active_adapters = ["codex"]
+        for name, attr in (("claude", "claude_paths"), ("gemini", "gemini_paths"), ("cursor", "cursor_paths")):
+            if getattr(config, attr, []):
+                active_adapters.append(name)
+        return {
+            "stale_timeout": config.stale_timeout,
+            "history_cap": config.history_cap,
+            "redact_paths": config.redact_paths,
+            "redact_env": config.redact_env,
+            "host": config.host,
+            "port": config.port,
+            "adapters": active_adapters,
+            "demo": demo,
+        }
+
+    @app.put("/api/settings")
+    async def update_settings(request: Request):
+        nonlocal config
+        data = await body(request)
+        if demo:
+            allowed = {"stale_timeout", "history_cap", "redact_paths", "redact_env"}
+            if set(data) - allowed:
+                raise HTTPException(422, "Unsupported runtime setting.")
+            new_stale = data.get("stale_timeout", config.stale_timeout)
+            new_history = data.get("history_cap", config.history_cap)
+            new_rp = data.get("redact_paths", config.redact_paths)
+            new_re = data.get("redact_env", config.redact_env)
+            if (
+                type(new_stale) is not int or new_stale < 1
+                or type(new_history) is not int or new_history < 1
+                or not isinstance(new_rp, bool) or not isinstance(new_re, bool)
+            ):
+                raise HTTPException(422, "Invalid runtime setting values.")
+            config = replace(config, stale_timeout=new_stale, history_cap=new_history,
+                             redact_paths=new_rp, redact_env=new_re)
+        else:
+            try:
+                config = save_runtime_settings(config, data)
+            except (ValueError, OSError) as exc:
+                raise HTTPException(422, str(exc)) from None
+        if engine is not None:
+            engine.config = config
+        return await get_settings()
 
     @app.get("/api/diagnostics")
     async def diagnostics():

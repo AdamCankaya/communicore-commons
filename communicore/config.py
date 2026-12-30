@@ -196,3 +196,56 @@ def builtin_roster(name: str, root: Path | None = None) -> Path:
     if candidate.parent != base or not candidate.is_file():
         raise FileNotFoundError(f"The built-in {name} roster is unavailable.")
     return candidate
+
+
+def save_runtime_settings(config: Config, updates: dict) -> Config:
+    """Atomically update safe runtime knobs in config.toml, preserving comments and tables."""
+    import os
+    from dataclasses import replace
+
+    allowed = {"stale_timeout", "history_cap", "redact_paths", "redact_env"}
+    unknown = set(updates) - allowed
+    if unknown:
+        raise ValueError(f"Unsupported runtime setting: {sorted(unknown)[0]}")
+    new_stale = updates.get("stale_timeout", config.stale_timeout)
+    new_history = updates.get("history_cap", config.history_cap)
+    new_redact_paths = updates.get("redact_paths", config.redact_paths)
+    new_redact_env = updates.get("redact_env", config.redact_env)
+    if type(new_stale) is not int or new_stale < 1:
+        raise ValueError("stale_timeout must be a positive integer")
+    if type(new_history) is not int or new_history < 1:
+        raise ValueError("history_cap must be a positive integer")
+    if not isinstance(new_redact_paths, bool) or not isinstance(new_redact_env, bool):
+        raise ValueError("redact_paths and redact_env must be booleans")
+
+    updated = replace(
+        config,
+        stale_timeout=new_stale,
+        history_cap=new_history,
+        redact_paths=new_redact_paths,
+        redact_env=new_redact_env,
+    )
+    validate(updated)
+
+    doc = tomlkit.parse(config.source.read_text(encoding="utf-8"))
+    if "server" not in doc or not isinstance(doc["server"], dict):
+        doc["server"] = tomlkit.table()
+    doc["server"]["stale_timeout"] = new_stale
+    doc["server"]["history_cap"] = new_history
+    if "privacy" not in doc or not isinstance(doc["privacy"], dict):
+        doc["privacy"] = tomlkit.table()
+    doc["privacy"]["redact_paths"] = new_redact_paths
+    doc["privacy"]["redact_env"] = new_redact_env
+
+    temp_path: Path | None = None
+    try:
+        with NamedTemporaryFile("w", encoding="utf-8", newline="\n", dir=config.source.parent, delete=False) as stream:
+            temp_path = Path(stream.name)
+            stream.write(tomlkit.dumps(doc))
+            stream.flush()
+            os.fsync(stream.fileno())
+        temp_path.replace(config.source)
+    finally:
+        if temp_path is not None:
+            temp_path.unlink(missing_ok=True)
+    return updated

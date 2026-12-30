@@ -13,12 +13,61 @@ export class RosterConfigService {
     stale_timeout: number;
     history_cap: number;
     replay: boolean;
+    adapters?: string[];
   }> {
     return this.http.get<{
       stale_timeout: number;
       history_cap: number;
       replay: boolean;
+      adapters?: string[];
     }>("/api/config");
+  }
+  settings(): Observable<{
+    stale_timeout: number;
+    history_cap: number;
+    redact_paths: boolean;
+    redact_env: boolean;
+    host: string;
+    port: number;
+    adapters: string[];
+    demo: boolean;
+  }> {
+    return this.http.get<{
+      stale_timeout: number;
+      history_cap: number;
+      redact_paths: boolean;
+      redact_env: boolean;
+      host: string;
+      port: number;
+      adapters: string[];
+      demo: boolean;
+    }>("/api/settings");
+  }
+  saveSettings(data: {
+    stale_timeout: number;
+    history_cap: number;
+    redact_paths: boolean;
+    redact_env: boolean;
+  }): Observable<{
+    stale_timeout: number;
+    history_cap: number;
+    redact_paths: boolean;
+    redact_env: boolean;
+    host: string;
+    port: number;
+    adapters: string[];
+    demo: boolean;
+  }> {
+    return this.http.put<{
+      stale_timeout: number;
+      history_cap: number;
+      redact_paths: boolean;
+      redact_env: boolean;
+      host: string;
+      port: number;
+      adapters: string[];
+      demo: boolean;
+    }>("/api/settings", data, { headers: { "X-CommuniCore": "1" } });
   }
   diagnostics(): Observable<{ warnings: string[] }> {
     return this.http.get<{ warnings: string[] }>("/api/diagnostics");
