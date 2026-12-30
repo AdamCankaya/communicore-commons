@@ -1,6 +1,15 @@
-# CommuniCore Commons 0.3-alpha testing checklist
+# CommuniCore Commons 0.4-alpha-SNAPSHOT testing checklist
 
 Record the platform, versions and outcome for each check.
+
+## Expandable project cards
+
+- [ ] With two or more monitored projects in **All projects**, verify each project renders a preview card showing its name, team(s) or `No team`, active count (or `Idle`), up to four agent portraits with text statuses, and overflow/worker counts.
+- [ ] Verify an idle project with no detected conversations stays visible with `Idle` status.
+- [ ] Expand multiple projects at once using mouse and keyboard (`Enter`/`Space`). Verify `aria-expanded` and `aria-controls` update, focus stays on the toggle button, and each project shows its own agents.
+- [ ] Let live telemetry arrive while projects are expanded and verify expansion state does not reset.
+- [ ] Open **Pavilion Notes** from an agent card inside an expanded project, press `Escape`, and verify focus returns to that card.
+- [ ] Switch the **Project** dropdown to a single project and verify the focused card grid renders. Enable reduced motion (or **Motion: Off**) and verify expand/collapse transitions stay still.
 
 ## Project `AGENTS.md` mapping
 

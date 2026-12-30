@@ -2,6 +2,7 @@
 
 ## 0.4-alpha-SNAPSHOT (unreleased)
 
+- Added expandable project cards in Live Mode's **All projects** view. Each card previews the project's team(s), active count, up to four agent portraits with text statuses, and overflow/hidden worker counts while keeping idle projects visible. Expand multiple projects independently in place, keep expansion across telemetry updates, open Pavilion Notes from any expanded card, and respect keyboard focus and reduced motion. Use the **Project** dropdown for a focused single-project view.
 - Automatically read each monitored project's `AGENTS.md` (or `agents.md`) — and safe referenced in-repo files such as `agent_registry.json`, `INVESTIGATOR_GUIDE.md`, and `TEAM_DIRECTORY.md` — when adding or refreshing a folder. Map documented roles, specialties, personalities, backgrounds and aliases to that project's character cards, and auto-select matching teams when no team is chosen.
 - Recover the latest `turn_context` sandbox mode, approval policy, network access and model across large session tails, and show clearly labeled fallbacks for **Codex role** and **File access** inside **Agent Capabilities** without fabricating `READ ONLY` permissions.
 - Show `AGENTS.md` mapping counts under Monitored Projects, mapped roles on live cards, and a **Project Guide** section in Pavilion Notes. Edits and deletions refresh automatically without changing the global Character Library or reported permissions.

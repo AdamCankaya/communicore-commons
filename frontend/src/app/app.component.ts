@@ -9,7 +9,7 @@ import {
   inject,
   signal,
 } from "@angular/core";
-import { DatePipe } from "@angular/common";
+import { DatePipe, NgTemplateOutlet } from "@angular/common";
 import {
   AgentStoreService,
   AgentStreamService,
@@ -24,7 +24,7 @@ import { MotionPickerComponent, MotionPreference } from "./motion-preference";
 @Component({
   selector: "cc-root",
   standalone: true,
-  imports: [DatePipe, CharacterLibraryComponent, AgentVisibilityComponent, AnimatedAvatarComponent, MotionPickerComponent],
+  imports: [DatePipe, NgTemplateOutlet, CharacterLibraryComponent, AgentVisibilityComponent, AnimatedAvatarComponent, MotionPickerComponent],
   host: { "[class.motion-off]": "motion.effective() === 'off'" },
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
@@ -187,89 +187,196 @@ import { MotionPickerComponent, MotionPreference } from "./motion-preference";
         <cc-character-library [library]="library()" [projects]="projects()" [agents]="allAgents()"
           [error]="libraryError()" (close)="closeLibrary()" (save)="saveLibrary($event)" />
       }
-      <section
-        class="roster"
-        aria-label="Character roster"
-        aria-describedby="roster-help"
-      >
-        @for (
-          entry of rows();
-          track entry.live ? entry.live.workspace + ":" + entry.live.runtime_id : "idle:" + entry.workspace + ":" + entry.persona.id;
-          let i = $index
-        ) {
-          @let projectLabel = entry.live?.workspace || entry.workspace;
-          <article
-            class="card"
-            [class.card-selected]="selectedRuntime() === entry.live?.runtime_id"
-            [style.--card-index]="i"
+      <ng-template #agentCard let-entry let-i="index">
+        @let projectLabel = entry.live?.workspace || entry.workspace;
+        <article
+          class="card"
+          [class.card-selected]="selectedRuntime() === entry.live?.runtime_id"
+          [style.--card-index]="i"
+        >
+          <button
+            class="card-open"
+            (click)="open(entry.persona, entry.live, $event, entry.workspace)"
           >
-            <button
-              class="card-open"
-              (click)="open(entry.persona, entry.live, $event, entry.workspace)"
-            >
-              <span class="sr-only">Inspect </span>
-              <app-animated-avatar
-                [src]="avatar(entry.persona)"
-                [identity]="projectLabel + ':' + (entry.live?.runtime_id ?? entry.persona.id)"
-                [characterId]="entry.persona.id"
-                [preset]="entry.persona.animation?.preset"
-                [overrides]="entry.persona.animation?.overrides"
-                [status]="entry.live?.status"
-              />
-              <span class="card-top">
-                <span class="card-name">{{ entry.persona.name }}</span>
-                @if (agentBadge(entry.live); as badge) {
-                  <span class="role">{{ badge }}</span>
-                }
-              </span>
-              @if (hasLiveProjects() && entry.live) {
-                @let identity = conversationName(entry.live);
-                @if (identity !== entry.persona.name) {
-                  <span class="agent-identity">{{ identity }}</span>
-                }
+            <span class="sr-only">Inspect </span>
+            <app-animated-avatar
+              [src]="avatar(entry.persona)"
+              [identity]="projectLabel + ':' + (entry.live?.runtime_id ?? entry.persona.id)"
+              [characterId]="entry.persona.id"
+              [preset]="entry.persona.animation?.preset"
+              [overrides]="entry.persona.animation?.overrides"
+              [status]="entry.live?.status"
+            />
+            <span class="card-top">
+              <span class="card-name">{{ entry.persona.name }}</span>
+              @if (agentBadge(entry.live); as badge) {
+                <span class="role">{{ badge }}</span>
               }
-              @if (entry.persona.guide_role) {
-                <span class="guide-role">{{ entry.persona.guide_role }}</span>
+            </span>
+            @if (hasLiveProjects() && entry.live) {
+              @let identity = conversationName(entry.live);
+              @if (identity !== entry.persona.name) {
+                <span class="agent-identity">{{ identity }}</span>
               }
-              @if (entry.live?.ambiguous || entry.live?.review_assignment) { <span class="assignment-note">Match needs review</span> }
-              <span class="state-line"
-                ><span class="state-icon" aria-hidden="true"
-                  ><svg viewBox="0 0 16 16">
-                    @switch (displayStatus(entry.live)) {
-                      @case ("done") { <path d="M2 8l4 4 8-9"/> }
-                      @case ("error") { <path d="M8 2v7m0 3v1"/> }
-                      @case ("thinking") { <path d="M2 8h1m4 0h1m4 0h1"/> }
-                      @case ("tool") { <path d="M5 4L1 8l4 4m6-8 4 4-4 4M9 2 7 14"/> }
-                      @default { <circle cx="8" cy="8" r="4"/> }
-                    }</svg></span
-                >{{ statusLabel(displayStatus(entry.live)) }}</span
-              ><span class="task">{{
-                displayStatus(entry.live) === "idle" ? "Waiting for activity" : entry.live?.current_task || "Waiting for the next turn"
-              }}</span
-              ><span class="card-foot"
-                ><span class="workspace" [attr.title]="projectLabel">{{ projectLabel ? projectName(projectLabel) : "Available" }}</span
-                ><span class="turns"
-                  >{{ entry.live?.turn_count ?? 0 }} {{ entry.live?.turn_count === 1 ? "turn" : "turns" }}</span
-                ></span
-              >
-            </button>
-          </article>
-        } @empty {
-          <div class="empty">
-            <span class="empty-icon" aria-hidden="true">◎</span>
-            <h2>No agents to show</h2>
-            @if (hasLiveProjects()) {
-              <p>Start a conversation in a monitored project or choose which agents to show in Manage Agents.</p>
-            } @else {
-              <p>Waiting for the dashboard to load.</p>
             }
-          </div>
-        }
-      </section>
-      <p class="sr-only" id="roster-help">
-        Select a character card to open their details. Each card is available in
-        the tab order.
-      </p>
+            @if (entry.persona.guide_role) {
+              <span class="guide-role">{{ entry.persona.guide_role }}</span>
+            }
+            @if (entry.live?.ambiguous || entry.live?.review_assignment) { <span class="assignment-note">Match needs review</span> }
+            <span class="state-line"
+              ><span class="state-icon" aria-hidden="true"
+                ><svg viewBox="0 0 16 16">
+                  @switch (displayStatus(entry.live)) {
+                    @case ("done") { <path d="M2 8l4 4 8-9"/> }
+                    @case ("error") { <path d="M8 2v7m0 3v1"/> }
+                    @case ("thinking") { <path d="M2 8h1m4 0h1m4 0h1"/> }
+                    @case ("tool") { <path d="M5 4L1 8l4 4m6-8 4 4-4 4M9 2 7 14"/> }
+                    @default { <circle cx="8" cy="8" r="4"/> }
+                  }</svg></span
+              >{{ statusLabel(displayStatus(entry.live)) }}</span
+            ><span class="task">{{
+              displayStatus(entry.live) === "idle" ? "Waiting for activity" : entry.live?.current_task || "Waiting for the next turn"
+            }}</span
+            ><span class="card-foot"
+              ><span class="workspace" [attr.title]="projectLabel">{{ projectLabel ? projectName(projectLabel) : "Available" }}</span
+              ><span class="turns"
+                >{{ entry.live?.turn_count ?? 0 }} {{ entry.live?.turn_count === 1 ? "turn" : "turns" }}</span
+              ></span
+            >
+          </button>
+        </article>
+      </ng-template>
+      @if (hasLiveProjects() && workspaceFilter() === "all") {
+        <section class="project-cards" aria-label="Projects overview" aria-describedby="project-cards-help">
+          @for (project of projects(); track project.id) {
+            @let entries = projectEntries(project);
+            @let preview = entries.slice(0, PROJECT_PREVIEW_LIMIT);
+            @let moreCount = entries.length - preview.length;
+            @let hiddenWorkers = hiddenWorkerCount(project);
+            @let expanded = isProjectExpanded(project);
+            <article class="project-card" [class.project-card-expanded]="expanded">
+              <button
+                type="button"
+                class="project-card-toggle"
+                [attr.aria-expanded]="expanded"
+                [attr.aria-controls]="panelId(project.id)"
+                (click)="toggleProjectCard(project)"
+              >
+                <span class="project-card-head">
+                  <span class="project-card-identity">
+                    <span class="project-card-name" [attr.title]="project.label">{{ projectName(project.label) }}</span>
+                    <span class="project-card-meta">
+                      <span class="project-card-team">{{ teamNames(project) }}</span>
+                      @if (!project.available) {
+                        <span class="project-card-unavailable">Unavailable</span>
+                      }
+                      @if (project.guide; as guide) {
+                        <span class="project-guide-badge" [class.project-guide-error]="!!guide.error" [attr.title]="guideTooltip(guide)">{{ guideLabel(guide) }}</span>
+                      }
+                    </span>
+                  </span>
+                  <span class="project-card-summary">
+                    <span class="project-card-active" [class.is-active]="project.active > 0">
+                      {{ project.active > 0 ? project.active + " active" : "Idle" }}
+                    </span>
+                    <span class="project-card-count">
+                      {{ entries.length }} {{ entries.length === 1 ? "agent" : "agents" }}
+                    </span>
+                    <span class="project-card-chevron" aria-hidden="true">{{ expanded ? "−" : "+" }}</span>
+                  </span>
+                </span>
+                @if (!expanded) {
+                  <span class="project-card-preview">
+                    @for (entry of preview; track entry.live ? entry.live.workspace + ":" + entry.live.runtime_id : entry.persona.id) {
+                      <span class="preview-chip" [attr.data-status]="displayStatus(entry.live)">
+                        <img class="preview-avatar" [src]="avatar(entry.persona)" alt="" />
+                        <span class="preview-text">
+                          <span class="preview-name">{{ entry.persona.name }}</span>
+                          <span class="preview-status">{{ statusLabel(displayStatus(entry.live)) }}</span>
+                        </span>
+                      </span>
+                    } @empty {
+                      <span class="preview-empty">Idle · No detected conversations yet</span>
+                    }
+                    @if (moreCount > 0) {
+                      <span class="preview-more">+{{ moreCount }} more</span>
+                    }
+                    @if (hiddenWorkers > 0) {
+                      <span class="preview-more preview-workers">+{{ hiddenWorkers }} {{ hiddenWorkers === 1 ? "worker" : "workers" }}</span>
+                    }
+                  </span>
+                }
+              </button>
+              <div class="project-card-panel" [id]="panelId(project.id)" [hidden]="!expanded">
+                <div class="project-card-panel-head">
+                  <span class="project-card-panel-note">
+                    {{ project.detected }} detected · {{ project.matched }} matched · {{ project.active }} active
+                    @if (hiddenWorkers > 0) {
+                      · {{ hiddenWorkers }} background {{ hiddenWorkers === 1 ? "worker" : "workers" }} hidden (choose All activity in Manage Agents to show)
+                    }
+                  </span>
+                  <button
+                    type="button"
+                    class="quiet-button project-card-focus-btn"
+                    [attr.aria-label]="'Focus project ' + projectName(project.label)"
+                    (click)="selectProject(project)"
+                  >Focus project</button>
+                </div>
+                <div class="roster" role="group" [attr.aria-label]="projectName(project.label) + ' agents'">
+                  @for (
+                    entry of entries;
+                    track entry.live ? entry.live.workspace + ":" + entry.live.runtime_id : "idle:" + entry.workspace + ":" + entry.persona.id;
+                    let i = $index
+                  ) {
+                    <ng-container *ngTemplateOutlet="agentCard; context: { $implicit: entry, index: i }"></ng-container>
+                  } @empty {
+                    <div class="project-card-empty">
+                      <p>Idle — no visible agents in this project yet.</p>
+                    </div>
+                  }
+                </div>
+              </div>
+            </article>
+          } @empty {
+            <div class="empty">
+              <span class="empty-icon" aria-hidden="true">◎</span>
+              <h2>No projects monitored yet</h2>
+              <p>Add a project folder under Project settings to start watching your agents.</p>
+            </div>
+          }
+        </section>
+        <p class="sr-only" id="project-cards-help">
+          Select a project card to expand or collapse its roster and live agents. Multiple projects can stay expanded at once.
+        </p>
+      } @else {
+        <section
+          class="roster"
+          aria-label="Character roster"
+          aria-describedby="roster-help"
+        >
+          @for (
+            entry of rows();
+            track entry.live ? entry.live.workspace + ":" + entry.live.runtime_id : "idle:" + entry.workspace + ":" + entry.persona.id;
+            let i = $index
+          ) {
+            <ng-container *ngTemplateOutlet="agentCard; context: { $implicit: entry, index: i }"></ng-container>
+          } @empty {
+            <div class="empty">
+              <span class="empty-icon" aria-hidden="true">◎</span>
+              <h2>No agents to show</h2>
+              @if (hasLiveProjects()) {
+                <p>Start a conversation in a monitored project or choose which agents to show in Manage Agents.</p>
+              } @else {
+                <p>Waiting for the dashboard to load.</p>
+              }
+            </div>
+          }
+        </section>
+        <p class="sr-only" id="roster-help">
+          Select a character card to open their details. Each card is available in
+          the tab order.
+        </p>
+      }
       <footer class="footer">
         <span
           ><span class="footer-mark" aria-hidden="true">✳</span> A quiet corner
@@ -478,6 +585,8 @@ export class AppComponent implements OnInit {
   readonly projectBusy = signal(false);
   readonly projectMessage = signal("");
   readonly projectError = signal("");
+  readonly PROJECT_PREVIEW_LIMIT = 4;
+  private readonly expandedProjects = signal<Record<string, boolean>>({});
   readonly projectsCollapsed = signal(false);
   readonly showConnectHelp = signal(false);
   readonly projects = computed(() => {
@@ -688,6 +797,48 @@ export class AppComponent implements OnInit {
   hasLiveProjects(): boolean {
     return Array.isArray(this.workspacePayload()?.projects) && !this.workspacePayload()?.replay;
   }
+  projectEntries(project: Project): Array<{ persona: Persona; live?: Live; workspace?: string }> {
+    const allLive = Object.values(this.store.live());
+    return allLive
+      .filter(item => item.workspace === project.label && this.visibility.visible(item, project))
+      .map(item => ({
+        persona: project.personas.find(person => person.id === item.agent_id) ?? this.unassigned(item),
+        live: item,
+        workspace: project.label,
+      }));
+  }
+  hiddenWorkerCount(project: Project): number {
+    if (this.visibility.mode(project.id) === "all") return 0;
+    return Object.values(this.store.live()).filter(
+      item => item.workspace === project.label && item.is_subagent && !this.visibility.visible(item, project),
+    ).length;
+  }
+  teamNames(project: Project): string {
+    if (Array.isArray(project.teams)) {
+      if (!project.teams.length) return "No team";
+      const names = project.teams
+        .map(id => this.library().teams.find(team => team.id === id)?.name ?? id)
+        .filter(Boolean);
+      return names.length ? names.join(" · ") : "No team";
+    }
+    if (project.roster) {
+      const team = this.library().teams.find(t => t.id === project.roster);
+      return team?.name ?? project.roster;
+    }
+    return "No team";
+  }
+  isProjectExpanded(project: Project): boolean {
+    const override = this.expandedProjects()[project.id];
+    if (override !== undefined) return override;
+    return this.projects().length <= 1;
+  }
+  toggleProjectCard(project: Project): void {
+    const next = !this.isProjectExpanded(project);
+    this.expandedProjects.update(current => ({ ...current, [project.id]: next }));
+  }
+  panelId(projectId: string): string {
+    return "project-panel-" + projectId.replace(/[^a-zA-Z0-9_-]/g, "-");
+  }
   selectProject(project: Project): void { this.workspaceFilter.set(project.label); }
   browseProject(input: HTMLInputElement): void {
     if (this.projectBusy() || this.workspacePayload()?.replay) return;
@@ -755,7 +906,18 @@ export class AppComponent implements OnInit {
     if (!window.confirm("Stop monitoring " + name + "? Its files will remain untouched.")) return;
     this.projectBusy.set(true); this.projectError.set("");
     this.api.removeWorkspace(project.id).subscribe({
-      next: payload => { this.workspacePayload.set(payload); this.projectBusy.set(false); if (this.workspaceFilter() === project.label) this.workspaceFilter.set("all"); this.projectMessage.set(name + " removed from monitoring."); },
+      next: payload => {
+        this.workspacePayload.set(payload);
+        this.projectBusy.set(false);
+        this.expandedProjects.update(current => {
+          if (!(project.id in current)) return current;
+          const next = { ...current };
+          delete next[project.id];
+          return next;
+        });
+        if (this.workspaceFilter() === project.label) this.workspaceFilter.set("all");
+        this.projectMessage.set(name + " removed from monitoring.");
+      },
       error: () => { this.projectBusy.set(false); this.projectError.set("Could not remove this project from monitoring."); },
     });
   }

@@ -1,6 +1,20 @@
-# CommuniCore Commons onboarding roadmap
+# CommuniCore Commons roadmap
 
-## 0.3-alpha — Character library, teams and matching
+## 0.4-alpha-SNAPSHOT (unreleased)
+
+- **Animation presets and per-state overrides** — selectable presets (`Classic`, `Energetic`, `Calm`, `Robotic`, `Botanical`, `Cosmic`, `Static`), independent per-state overrides, and isolated lifecycle/error previews.
+- **Live agent profiles and folder picker** — first-prompt labels, recent tools, reported file access, and native **Browse** folder selection.
+- **Project `AGENTS.md` guide mapping** — automatic role, specialty, personality, background, and team mapping from `AGENTS.md` / `agents.md` and safe referenced in-repo files, plus latest `turn_context` capability recovery.
+- **Expandable project cards** — per-project preview cards showing team/roster, active count, up to four agent portraits with text statuses, overflow and hidden worker counts, idle projects kept visible, independent in-place expansion, Pavilion Notes access, keyboard controls (`aria-expanded` / `aria-controls`), preserved expansion on telemetry updates, and reduced-motion support.
+
+### Remaining before 0.4-alpha release
+
+- Run and sign off the manual QA checklist in [alpha-testing.md](alpha-testing.md).
+- Cut the official `0.4-alpha` release after user approval.
+
+## 0.3-alpha (released 2026-12-28)
+
+All eight phases shipped in commit `8630af0` (`Release CommuniCore Commons 0.3-alpha`).
 
 The snapshot combines the existing Classic, Pavilion Crew and BASIL sets into one themed library. Recurring agents can be grouped into reusable teams. A project may use no team, one team, or several teams. Users can still assign an individual character manually.
 
@@ -80,4 +94,4 @@ The snapshot combines the existing Classic, Pavilion Crew and BASIL sets into on
 - Character IDs stay unique across themes and projects can reuse the same character independently.
 - Invalid library data cannot replace the last valid catalog.
 - Demo Mode edits never write live user settings.
-- The 0.3 version remains an unreleased snapshot until the user requests a release.
+- The 0.3-alpha release shipped on 2026-12-28 (commit `8630af0`). The 0.4 version remains an unreleased snapshot until approved and requested by the user.

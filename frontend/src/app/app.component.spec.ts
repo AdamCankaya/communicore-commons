@@ -373,6 +373,17 @@ describe("Commons dashboard", () => {
     ]);
     expect(projectOptions.slice(1).map(option => option.title)).toEqual(sortedLabels);
 
+    const toggles = Array.from(
+      fixture.nativeElement.querySelectorAll(".project-card-toggle") as NodeListOf<HTMLButtonElement>,
+    );
+    expect(toggles.map(button => button.getAttribute("aria-expanded"))).toEqual(["false", "false", "false"]);
+    expect(toggles.map(button => button.querySelector(".project-card-name")?.textContent?.trim())).toEqual([
+      "orchard", "garden · 1111111111111111", "garden · 2222222222222222",
+    ]);
+    expect(toggles.map(button => button.querySelector<HTMLElement>(".project-card-name")?.title)).toEqual(labels);
+    toggles.forEach(button => button.click());
+    fixture.detectChanges();
+
     const cardProjects = Array.from(
       fixture.nativeElement.querySelectorAll(".card .workspace") as NodeListOf<HTMLElement>,
     );
@@ -380,6 +391,121 @@ describe("Commons dashboard", () => {
       "orchard", "garden · 1111111111111111", "garden · 2222222222222222",
     ]);
     expect(cardProjects.map(project => project.title)).toEqual(labels);
+  });
+
+  it("supports expandable project cards with previews, overflow counts, independent expansion and Pavilion Notes", () => {
+    const fixture = TestBed.createComponent(AppComponent);
+    fixture.detectChanges();
+    const app = fixture.componentInstance;
+    const teamPersonas = Array.from({ length: 6 }, (_, i) => ({
+      ...people[0],
+      id: `classic:${i + 1}`,
+      name: `Agent ${i + 1}`,
+    }));
+    app.workspacePayload.set({
+      replay: false,
+      choices: ["classic"],
+      default_roster: "classic",
+      library: {
+        characters: teamPersonas,
+        teams: [
+          { id: "classic", name: "Classic", builtin: true, members: teamPersonas.map(p => ({ id: p.id, aliases: [] })) },
+        ],
+      },
+      projects: [
+        { id: "alpha", label: "alpha", roster: "classic", teams: ["classic"], active: 0, available: true, inherits: false, personas: teamPersonas },
+        { id: "beta", label: "beta", roster: "", teams: [], active: 0, available: true, inherits: false, personas: teamPersonas },
+      ],
+    });
+    app.store.replaceLive([
+      ...Array.from({ length: 5 }, (_, i) => ({
+        agent_id: `classic:${i + 1}`,
+        runtime_id: `alpha-${i + 1}`,
+        workspace: "alpha",
+        status: i < 2 ? ("thinking" as const) : ("idle" as const),
+        current_task: `Task ${i + 1}`,
+        turn_count: i + 1,
+        ts: "2026-01-01T00:00:00Z",
+      })),
+      {
+        agent_id: "overflow-worker",
+        runtime_id: "alpha-worker-1",
+        workspace: "alpha",
+        is_subagent: true,
+        status: "tool" as const,
+        current_task: "Background job",
+        turn_count: 1,
+        ts: "2026-01-01T00:00:00Z",
+      },
+    ]);
+    fixture.detectChanges();
+
+    const cards = Array.from(fixture.nativeElement.querySelectorAll(".project-card") as NodeListOf<HTMLElement>);
+    expect(cards).toHaveLength(2);
+
+    const alphaToggle = cards[0].querySelector(".project-card-toggle") as HTMLButtonElement;
+    const betaToggle = cards[1].querySelector(".project-card-toggle") as HTMLButtonElement;
+    const alphaPanel = fixture.nativeElement.querySelector("#" + alphaToggle.getAttribute("aria-controls")!) as HTMLElement;
+    const betaPanel = fixture.nativeElement.querySelector("#" + betaToggle.getAttribute("aria-controls")!) as HTMLElement;
+
+    expect(alphaToggle.getAttribute("aria-expanded")).toBe("false");
+    expect(betaToggle.getAttribute("aria-expanded")).toBe("false");
+    expect(alphaPanel.hidden).toBe(true);
+    expect(betaPanel.hidden).toBe(true);
+
+    // Alpha shows team name, active count, 4 preview chips with text statuses, +1 more and +1 worker
+    expect(alphaToggle.textContent).toContain("Classic");
+    expect(alphaToggle.textContent).toContain("2 active");
+    expect(alphaToggle.querySelectorAll(".preview-chip").length).toBe(4);
+    expect(alphaToggle.querySelector(".preview-status")?.textContent?.trim().toLowerCase()).toBe("thinking");
+    expect(alphaToggle.textContent).toContain("+1 more");
+    expect(alphaToggle.textContent).toContain("+1 worker");
+
+    // Idle project beta stays visible with No team and Idle message
+    expect(betaToggle.textContent).toContain("No team");
+    expect(betaToggle.textContent).toContain("Idle");
+    expect(betaToggle.textContent).toContain("No detected conversations yet");
+
+    // Expand both independently
+    alphaToggle.click();
+    betaToggle.click();
+    fixture.detectChanges();
+    expect(alphaToggle.getAttribute("aria-expanded")).toBe("true");
+    expect(betaToggle.getAttribute("aria-expanded")).toBe("true");
+    expect(alphaPanel.hidden).toBe(false);
+    expect(betaPanel.hidden).toBe(false);
+    expect(alphaPanel.querySelectorAll(".card").length).toBe(5);
+    expect(alphaPanel.textContent).toContain("1 background worker hidden");
+
+    // Telemetry updates preserve expansion state
+    app.store.merge({
+      agent_id: "classic:1",
+      runtime_id: "alpha-1",
+      workspace: "alpha",
+      status: "tool",
+      current_task: "Running tests",
+      turn_count: 2,
+      ts: "2026-01-01T00:00:05Z",
+    });
+    fixture.detectChanges();
+    expect(alphaToggle.getAttribute("aria-expanded")).toBe("true");
+    expect(betaToggle.getAttribute("aria-expanded")).toBe("true");
+    expect(alphaPanel.textContent).toContain("Running tests");
+
+    // Open Pavilion Notes from inside an expanded project card
+    const firstAgentCard = alphaPanel.querySelector(".card-open") as HTMLButtonElement;
+    firstAgentCard.click();
+    fixture.detectChanges();
+    expect(fixture.nativeElement.querySelector('[role="dialog"]')).toBeTruthy();
+    document.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape" }));
+    fixture.detectChanges();
+    expect(fixture.nativeElement.querySelector('[role="dialog"]')).toBeNull();
+
+    // Project selector switches to focused single-project view
+    app.workspaceFilter.set("alpha");
+    fixture.detectChanges();
+    expect(fixture.nativeElement.querySelector(".project-cards")).toBeNull();
+    expect(fixture.nativeElement.querySelectorAll(".card").length).toBe(5);
   });
 });
 

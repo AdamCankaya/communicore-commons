@@ -229,7 +229,9 @@ With Classic selected, leave the fictional project running in Demo Mode to previ
 
 **Contrast.** Text labels and icons carry meaning independently of color. Cream surfaces, slate lettering and pavilion accents target WCAG AA, with a minimum 4.5:1 ratio for normal text and 3:1 for large text and essential UI graphics. Test at browser zoom and with your preferred screen reader. Automated checks cover only part of accessibility.
 
-See [Future ideas](docs/future-ideas.md) for expandable project cards with live team previews.
+In Live Mode under **All projects**, each monitored project appears as an expandable card showing its assigned team(s), active count, up to four agent portraits with text statuses, and overflow counts (idle projects stay visible). Select a project card with mouse or keyboard to expand or collapse its agents in place, keep multiple projects expanded at once, or open **Pavilion Notes** directly from any expanded card. Pick a project in the **Project** dropdown for a focused single-project view.
+
+See [Future ideas](docs/future-ideas.md) and the [Roadmap](docs/onboarding-roadmap.md) for status and release checklist details.
 
 ## Development and verification
 
