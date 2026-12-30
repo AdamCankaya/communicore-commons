@@ -44,6 +44,20 @@ export class RosterConfigService {
       headers: { "X-CommuniCore": "1" },
     });
   }
+  exportLibraryPack(): Observable<Record<string, unknown>> {
+    return this.http.get<Record<string, unknown>>("/api/library/export");
+  }
+  importLibraryPack(
+    pack: Record<string, unknown>,
+    dryRun: boolean,
+    conflict: "skip" | "duplicate" | "overwrite",
+  ): Observable<{ summary: Record<string, unknown>; overview: WorkspacesPayload }> {
+    return this.http.post<{ summary: Record<string, unknown>; overview: WorkspacesPayload }>(
+      "/api/library/import",
+      { pack, dry_run: dryRun, conflict },
+      { headers: { "X-CommuniCore": "1" } },
+    );
+  }
   removeWorkspace(id: string): Observable<WorkspacesPayload> {
     return this.http.delete<WorkspacesPayload>(`/api/workspaces/${encodeURIComponent(id)}`, {
       headers: { "X-CommuniCore": "1" },

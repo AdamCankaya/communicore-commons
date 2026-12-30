@@ -126,6 +126,7 @@ import { ProjectSettingsComponent } from "./project-settings.component";
           (selectProject)="selectProject($event)"
           (toggleTeam)="toggleTeam($event.project, $event.teamId)"
           (removeProject)="removeProject($event)"
+          (resolveGuideEntry)="resolveGuideEntry($event.name)"
         />
       }
       <nav class="filters" aria-label="Project and agent controls">
@@ -150,7 +151,10 @@ import { ProjectSettingsComponent } from "./project-settings.component";
       </nav>
       @if (libraryOpen()) {
         <cc-character-library [library]="library()" [projects]="projects()" [agents]="allAgents()"
-          [error]="libraryError()" (close)="closeLibrary()" (save)="saveLibrary($event)" />
+          [error]="libraryError()" [packMessage]="packMessage()"
+          [initialCharacterName]="pendingCharacterName()"
+          (close)="closeLibrary()" (save)="saveLibrary($event)"
+          (exportPack)="exportLibraryPack()" (importPack)="importLibraryPack($event)" />
       }
       <ng-template #agentCard let-entry let-i="index">
         @let projectLabel = entry.live?.workspace || entry.workspace;
@@ -424,16 +428,61 @@ export class AppComponent implements OnInit {
   readonly libraryOpen = signal(false);
   readonly libraryEditor = viewChild(CharacterLibraryComponent);
   readonly libraryError = signal("");
+  readonly packMessage = signal("");
+  readonly pendingCharacterName = signal("");
   private savingLibrary = false;
 
   openLibrary(event: Event): void {
     this.priorFocus = event.currentTarget as HTMLElement;
     this.libraryError.set("");
+    this.packMessage.set("");
+    this.pendingCharacterName.set("");
     this.libraryOpen.set(true);
     setTimeout(() => document.querySelector<HTMLElement>("cc-character-library button")?.focus());
   }
+  resolveGuideEntry(name: string): void {
+    this.libraryError.set("");
+    this.packMessage.set("");
+    this.pendingCharacterName.set(name);
+    this.libraryOpen.set(true);
+    setTimeout(() => document.querySelector<HTMLElement>("cc-character-library button")?.focus());
+  }
+  exportLibraryPack(): void {
+    this.libraryError.set("");
+    this.api.exportLibraryPack().subscribe({
+      next: pack => {
+        const blob = new Blob([JSON.stringify(pack, null, 2)], { type: "application/json" });
+        const url = URL.createObjectURL(blob);
+        const link = document.createElement("a");
+        link.href = url;
+        link.download = "communicore-library-pack.json";
+        link.click();
+        URL.revokeObjectURL(url);
+        this.packMessage.set("Exported custom characters and teams.");
+      },
+      error: () => this.libraryError.set("Could not export the library pack."),
+    });
+  }
+  importLibraryPack(req: { pack: Record<string, unknown>; conflict: "skip" | "duplicate" | "overwrite" }): void {
+    this.libraryError.set("");
+    this.packMessage.set("");
+    this.api.importLibraryPack(req.pack, false, req.conflict).subscribe({
+      next: ({ summary, overview }) => {
+        this.workspacePayload.set(overview);
+        const added = Number(summary["characters_added"] ?? 0) + Number(summary["teams_added"] ?? 0);
+        const updated = Number(summary["characters_updated"] ?? 0) + Number(summary["teams_updated"] ?? 0);
+        const skipped = Number(summary["characters_skipped"] ?? 0) + Number(summary["teams_skipped"] ?? 0);
+        this.packMessage.set(`Imported: ${added} added, ${updated} updated, ${skipped} skipped.`);
+        this.announcement.set("Character Library pack imported.");
+      },
+      error: error => this.libraryError.set(
+        typeof error?.error?.detail === "string" ? error.error.detail : "Could not import library pack.",
+      ),
+    });
+  }
   closeLibrary(): void {
     this.libraryOpen.set(false);
+    this.pendingCharacterName.set("");
     this.priorFocus?.focus();
   }
   saveLibrary(data: Record<string, unknown>): void {

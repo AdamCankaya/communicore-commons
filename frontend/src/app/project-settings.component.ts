@@ -68,6 +68,18 @@ export interface ProjectSummaryView extends Project {
               </select>
               <button class="remove-project" (click)="removeProject.emit(project)" [disabled]="busy()" [attr.aria-label]="'Remove ' + projectNameFn()(project.label)">Remove</button>
             </div>
+            @if (project.guide?.unmatched_names?.length) {
+              <div class="guide-unmatched-row" [attr.aria-label]="'Unmatched entries in ' + project.guide!.filename">
+                <span class="guide-unmatched-label">Unmatched in {{ project.guide!.filename }}:</span>
+                @for (entryName of project.guide!.unmatched_names!; track entryName) {
+                  <button type="button" class="guide-unmatched-chip"
+                    [attr.aria-label]="'Create character for ' + entryName"
+                    (click)="resolveGuideEntry.emit({ project, name: entryName })">
+                    + {{ entryName }}
+                  </button>
+                }
+              </div>
+            }
           } @empty { <p class="project-help">No project folders are configured yet.</p> }
         </div>
         <p class="sr-only" aria-live="polite">{{ message() }}</p>
@@ -94,4 +106,5 @@ export class ProjectSettingsComponent {
   readonly selectProject = output<Project>();
   readonly toggleTeam = output<{ project: Project; teamId: string }>();
   readonly removeProject = output<Project>();
+  readonly resolveGuideEntry = output<{ project: Project; name: string }>();
 }

@@ -341,3 +341,203 @@ class Library:
         else:
             payload, mime = self._decode_portrait(item["portrait"])
         return payload, mime, hashlib.sha256(payload).hexdigest()
+
+    def export_pack(
+        self,
+        profiles: dict[str, Any],
+        *,
+        character_ids: set[str] | None = None,
+        team_ids: set[str] | None = None,
+    ) -> dict[str, Any]:
+        """Return a sanitized shareable pack containing only custom characters and teams."""
+        self.reload(profiles)
+        characters = [
+            json.loads(json.dumps(item))
+            for item in self._state["characters"]
+            if character_ids is None or item["id"] in character_ids
+        ]
+        teams = [
+            json.loads(json.dumps(item))
+            for item in self._state["teams"]
+            if team_ids is None or item["id"] in team_ids
+        ]
+        return {
+            "format": "communicore-library-pack",
+            "version": 1,
+            "characters": characters,
+            "teams": teams,
+        }
+
+    def import_pack(
+        self,
+        pack: Any,
+        profiles: dict[str, Any],
+        *,
+        dry_run: bool = False,
+        conflict: str = "skip",
+    ) -> dict[str, Any]:
+        """Validate and optionally merge a sanitized library pack."""
+        self.reload(profiles)
+        if conflict not in ("skip", "duplicate", "overwrite"):
+            raise ValueError("conflict must be skip, duplicate, or overwrite")
+        if not isinstance(pack, dict):
+            raise ValueError("library pack must be an object")
+        if pack.get("format") != "communicore-library-pack" or pack.get("version") != 1:
+            raise ValueError("unsupported library pack format or version")
+        raw_chars = pack.get("characters", [])
+        raw_teams = pack.get("teams", [])
+        if not isinstance(raw_chars, list) or not isinstance(raw_teams, list):
+            raise ValueError("library pack characters and teams must be arrays")
+
+        state = json.loads(json.dumps(self._state))
+        builtin_ids = {
+            character_id(key, m["id"])
+            for key, profile in profiles.items()
+            for m in (profile[0] if isinstance(profile, tuple) else profile)
+        }
+        existing_chars_by_id = {c["id"]: c for c in state["characters"]}
+        existing_chars_by_name = {c["name"].casefold(): c for c in state["characters"]}
+        existing_teams_by_id = {t["id"]: t for t in state["teams"]}
+        existing_teams_by_name = {t["name"].casefold(): t for t in state["teams"]}
+
+        summary: dict[str, Any] = {
+            "dry_run": dry_run,
+            "characters_added": 0,
+            "characters_updated": 0,
+            "characters_skipped": 0,
+            "teams_added": 0,
+            "teams_updated": 0,
+            "teams_skipped": 0,
+            "conflicts": [],
+        }
+        char_id_map: dict[str, str] = {}
+
+        for raw in raw_chars:
+            if not isinstance(raw, dict):
+                raise ValueError("pack character must be an object")
+            candidate_raw = dict(raw)
+            if "animation" in candidate_raw:
+                candidate_raw["animation"] = animation_config(candidate_raw["animation"], importing=True)
+            item = self._character_input(candidate_raw)
+            orig_id = item.get("id")
+            match = (
+                existing_chars_by_id.get(orig_id) if orig_id else None
+            ) or existing_chars_by_name.get(item["name"].casefold())
+            if orig_id in builtin_ids:
+                summary["conflicts"].append({"kind": "character", "name": item["name"], "reason": "built-in id"})
+                if conflict == "skip":
+                    summary["characters_skipped"] += 1
+                    continue
+                new_id = "custom-" + uuid.uuid4().hex[:20]
+                item["id"] = new_id
+                item["name"] = f"{item['name']} (copy)"
+                state["characters"].append(item)
+                existing_chars_by_id[new_id] = item
+                existing_chars_by_name[item["name"].casefold()] = item
+                char_id_map[orig_id] = new_id
+                summary["characters_added"] += 1
+                continue
+            if match is not None:
+                summary["conflicts"].append({"kind": "character", "name": item["name"], "reason": "existing"})
+                if conflict == "skip":
+                    if orig_id:
+                        char_id_map[orig_id] = match["id"]
+                    summary["characters_skipped"] += 1
+                elif conflict == "overwrite":
+                    item["id"] = match["id"]
+                    for key in ("portrait", "animation"):
+                        if key not in item and key in match:
+                            item[key] = match[key]
+                    state["characters"] = [item if c["id"] == match["id"] else c for c in state["characters"]]
+                    existing_chars_by_id[match["id"]] = item
+                    if orig_id:
+                        char_id_map[orig_id] = match["id"]
+                    summary["characters_updated"] += 1
+                else:
+                    new_id = "custom-" + uuid.uuid4().hex[:20]
+                    item["id"] = new_id
+                    if item["name"].casefold() in existing_chars_by_name:
+                        item["name"] = f"{item['name']} (copy)"
+                    state["characters"].append(item)
+                    existing_chars_by_id[new_id] = item
+                    existing_chars_by_name[item["name"].casefold()] = item
+                    if orig_id:
+                        char_id_map[orig_id] = new_id
+                    summary["characters_added"] += 1
+            else:
+                new_id = orig_id if (orig_id and orig_id not in builtin_ids) else ("custom-" + uuid.uuid4().hex[:20])
+                item["id"] = new_id
+                state["characters"].append(item)
+                existing_chars_by_id[new_id] = item
+                existing_chars_by_name[item["name"].casefold()] = item
+                if orig_id:
+                    char_id_map[orig_id] = new_id
+                summary["characters_added"] += 1
+
+        available_characters = {
+            **{cid: {"id": cid} for cid in builtin_ids},
+            **existing_chars_by_id,
+        }
+        builtin_team_ids = set(profiles.keys())
+
+        for raw in raw_teams:
+            if not isinstance(raw, dict):
+                raise ValueError("pack team must be an object")
+            remapped_members = []
+            for member in raw.get("members", []):
+                if isinstance(member, str):
+                    m_id, aliases = char_id_map.get(member, member), []
+                elif isinstance(member, dict):
+                    raw_mid = member.get("id")
+                    m_id = char_id_map.get(raw_mid, raw_mid)
+                    aliases = member.get("aliases", [])
+                else:
+                    raise ValueError("invalid team member")
+                remapped_members.append({"id": m_id, "aliases": aliases})
+            team = self._team_input({**raw, "members": remapped_members}, available_characters)
+            orig_tid = team.get("id")
+            match = (
+                existing_teams_by_id.get(orig_tid) if orig_tid else None
+            ) or existing_teams_by_name.get(team["name"].casefold())
+            if orig_tid in builtin_team_ids:
+                summary["conflicts"].append({"kind": "team", "name": team["name"], "reason": "built-in id"})
+                if conflict == "skip":
+                    summary["teams_skipped"] += 1
+                    continue
+                new_tid = "team-" + uuid.uuid4().hex[:20]
+                team["id"] = new_tid
+                team["name"] = f"{team['name']} (copy)"
+                state["teams"].append(team)
+                existing_teams_by_id[new_tid] = team
+                existing_teams_by_name[team["name"].casefold()] = team
+                summary["teams_added"] += 1
+                continue
+            if match is not None:
+                summary["conflicts"].append({"kind": "team", "name": team["name"], "reason": "existing"})
+                if conflict == "skip":
+                    summary["teams_skipped"] += 1
+                elif conflict == "overwrite":
+                    team["id"] = match["id"]
+                    state["teams"] = [team if t["id"] == match["id"] else t for t in state["teams"]]
+                    existing_teams_by_id[match["id"]] = team
+                    summary["teams_updated"] += 1
+                else:
+                    new_tid = "team-" + uuid.uuid4().hex[:20]
+                    team["id"] = new_tid
+                    if team["name"].casefold() in existing_teams_by_name:
+                        team["name"] = f"{team['name']} (copy)"
+                    state["teams"].append(team)
+                    existing_teams_by_id[new_tid] = team
+                    existing_teams_by_name[team["name"].casefold()] = team
+                    summary["teams_added"] += 1
+            else:
+                new_tid = orig_tid if (orig_tid and orig_tid not in builtin_team_ids) else ("team-" + uuid.uuid4().hex[:20])
+                team["id"] = new_tid
+                state["teams"].append(team)
+                existing_teams_by_id[new_tid] = team
+                existing_teams_by_name[team["name"].casefold()] = team
+                summary["teams_added"] += 1
+
+        if not dry_run:
+            self._save(state)
+        return summary

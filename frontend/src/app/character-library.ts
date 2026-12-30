@@ -2,6 +2,7 @@ import {
   ChangeDetectionStrategy,
   Component,
   computed,
+  effect,
   input,
   output,
   signal,
@@ -81,7 +82,29 @@ interface CharacterDraft {
           >
             Teams <span>{{ library().teams.length }}</span>
           </button>
+          <span class="library-pack-controls">
+            <button type="button" class="quiet-button" (click)="exportPack.emit()">Export pack</button>
+            <label class="quiet-button pack-import-label">Import pack
+              <input type="file" accept="application/json,.json" hidden (change)="onImportFile($event)" />
+            </label>
+          </span>
         </nav>
+        @if (importConflictPrompt(); as pending) {
+          <div class="library-import-bar" role="region" aria-label="Import library pack">
+            <span>Ready to import pack. On conflict:</span>
+            <select aria-label="Import conflict policy" [value]="importConflict()"
+              (change)="importConflict.set($any($event.target).value)">
+              <option value="skip">Skip existing</option>
+              <option value="duplicate">Duplicate copies</option>
+              <option value="overwrite">Overwrite custom</option>
+            </select>
+            <button type="button" class="quiet-button" (click)="confirmImport()">Import</button>
+            <button type="button" class="quiet-button" (click)="importConflictPrompt.set(null)">Cancel</button>
+          </div>
+        }
+        @if (packMessage()) {
+          <p class="library-pack-msg" role="status">{{ packMessage() }}</p>
+        }
         @if (tab() === "characters") {
           <div class="library-layout">
             <section class="library-browser" aria-label="Browse characters">
@@ -752,8 +775,53 @@ export class CharacterLibraryComponent implements OnDestroy {
   readonly projects = input.required<Project[]>();
   readonly agents = input.required<Live[]>();
   readonly error = input("");
+  readonly packMessage = input("");
+  readonly initialCharacterName = input("");
   readonly save = output<Record<string, unknown>>();
+  readonly exportPack = output<void>();
+  readonly importPack = output<{ pack: Record<string, unknown>; conflict: "skip" | "duplicate" | "overwrite" }>();
   readonly close = output<void>();
+  readonly importConflict = signal<"skip" | "duplicate" | "overwrite">("skip");
+  readonly importConflictPrompt = signal<Record<string, unknown> | null>(null);
+  private readonly prefillEffect = effect(() => {
+    const prefill = this.initialCharacterName().trim();
+    if (!prefill) return;
+    this.tab.set("characters");
+    this.editingCharacter.set({
+      name: prefill,
+      theme: "Custom",
+      personality: "",
+      background: "",
+      roles: "",
+      portrait: "",
+      preset: "classic",
+      overrides: {},
+    });
+  });
+  onImportFile(event: Event): void {
+    const input = event.target as HTMLInputElement;
+    const file = input.files?.[0];
+    input.value = "";
+    if (!file) return;
+    file.text().then(raw => {
+      try {
+        const parsed = JSON.parse(raw);
+        if (parsed && typeof parsed === "object") {
+          this.importConflictPrompt.set(parsed as Record<string, unknown>);
+        } else {
+          this.formError.set("Selected file is not a valid library pack JSON object.");
+        }
+      } catch {
+        this.formError.set("Selected file could not be parsed as JSON.");
+      }
+    });
+  }
+  confirmImport(): void {
+    const pack = this.importConflictPrompt();
+    if (!pack) return;
+    this.importConflictPrompt.set(null);
+    this.importPack.emit({ pack, conflict: this.importConflict() });
+  }
   readonly tab = signal<"characters" | "teams">("characters");
   setTab(tab: "characters" | "teams"): void {
     this.preview.stop();

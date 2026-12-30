@@ -700,3 +700,11 @@ cc-root.motion-off .card:hover { transform: none }
 .history-filters { display: flex; flex-wrap: wrap; gap: 6px; margin: 10px 0 6px }
 .history-chip { padding: 4px 10px; border: 1px solid #56678b; border-radius: 14px; background: #142647; color: #e8dcc4; font: 11px var(--mono); cursor: pointer }
 .history-chip.active, .history-chip:hover, .history-chip:focus-visible { border-color: #ffe08d; background: #24416d; color: #fff3da }
+.guide-unmatched-row { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; padding: 6px 0 2px; font: 11px var(--mono); color: #ffe08d }
+.guide-unmatched-chip { padding: 4px 10px; border: 1px dashed #d6b66f; border-radius: 14px; background: #162a4f; color: #fff0cf; font: 11px var(--mono); cursor: pointer }
+.guide-unmatched-chip:hover, .guide-unmatched-chip:focus-visible { border-style: solid; border-color: #ffe3a1; background: #223e70 }
+.library-pack-controls { display: inline-flex; flex-wrap: wrap; gap: 8px; margin-left: auto; align-items: center }
+.pack-import-label { cursor: pointer; display: inline-flex; align-items: center }
+.library-import-bar { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; margin: 10px 0; padding: 10px 12px; border: 1px solid #4bb7ae; border-radius: 8px; background: #132c4d; color: #e8f5f2; font: 12px var(--mono) }
+.library-import-bar select { padding: 5px 8px; background: #102348; border: 1px solid #8190ad; border-radius: 6px; color: #fff1ce }
+.library-pack-msg { margin: 6px 0; color: #9ee8d8; font: 12px var(--mono) }

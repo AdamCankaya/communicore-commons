@@ -318,6 +318,36 @@ def create_app(config, directory: Path, demo=False):
         return {"characters": public_members(library.characters(profiles)),
                 "teams": library.teams(profiles)}
 
+    @app.get("/api/library/export")
+    def export_library(characters: str = "", teams: str = ""):
+        char_ids = {c.strip() for c in characters.split(",") if c.strip()} or None
+        team_ids = {t.strip() for t in teams.split(",") if t.strip()} or None
+        pack = library.export_pack(profiles, character_ids=char_ids, team_ids=team_ids)
+        return Response(
+            json.dumps(pack, ensure_ascii=False, indent=2),
+            media_type="application/json",
+            headers={"Content-Disposition": 'attachment; filename="communicore-library-pack.json"'},
+        )
+
+    @app.post("/api/library/import")
+    async def import_library(request: Request):
+        nonlocal stamp
+        data = await body(request, limit=10 * 1024 * 1024)
+        pack = data.get("pack")
+        dry_run = bool(data.get("dry_run", False))
+        conflict = data.get("conflict", "skip")
+        if not isinstance(conflict, str):
+            raise HTTPException(422, "conflict must be skip, duplicate, or overwrite.")
+        try:
+            summary = library.import_pack(pack, profiles, dry_run=dry_run, conflict=conflict)
+        except (ValueError, TypeError, KeyError, AttributeError, OSError) as exc:
+            raise HTTPException(422, str(exc) or "Invalid library pack.") from None
+        if not dry_run:
+            if not demo:
+                stamp = source_stamp()
+            install_profiles(profiles)
+        return {"summary": summary, "overview": overview()}
+
     @app.post("/api/library")
     async def edit_library(request: Request):
         nonlocal stamp
